@@ -49,6 +49,8 @@ type watcher struct {
 
 type queue = workqueue.TypedRateLimitingInterface[archive.Key]
 
+var errSyncing = errors.New("initial list still in progress")
+
 // Drop status and field ownership before objects enter the cache.
 func (c *Cluster) stripVolatile(raw any) (any, error) {
 	if obj, ok := raw.(*unstructured.Unstructured); ok {
@@ -164,8 +166,9 @@ func (c *Cluster) Run(
 }
 
 func (w *watcher) run(ctx context.Context, q queue) error {
+	syncing := make(map[resource]bool)
 	for {
-		w.refresh(ctx, q)
+		w.refresh(ctx, q, syncing)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -174,7 +177,7 @@ func (w *watcher) run(ctx context.Context, q queue) error {
 	}
 }
 
-func (w *watcher) refresh(ctx context.Context, q queue) {
+func (w *watcher) refresh(ctx context.Context, q queue, syncing map[resource]bool) {
 	resources, discoveryErr := w.resources(ctx)
 	if discoveryErr != nil && ctx.Err() == nil {
 		slog.Warn("incomplete API discovery", "error", discoveryErr)
@@ -191,6 +194,12 @@ func (w *watcher) refresh(ctx context.Context, q queue) {
 	}
 	w.mu.Unlock()
 	if discoveryErr == nil {
+		for r := range syncing {
+			if resources.selected[r.GroupResource()] != r {
+				_ = w.cache.RemoveInformer(ctx, r.object())
+				delete(syncing, r)
+			}
+		}
 		if err := w.pruneExcluded(ctx, resources, w.sink); err != nil {
 			discoveryErr = err
 			slog.Error("prune excluded resources", "error", err)
@@ -208,9 +217,11 @@ func (w *watcher) refresh(ctx context.Context, q queue) {
 		if ok && current.resource == r {
 			continue
 		}
+		first := !syncing[r]
+		syncing[r] = true
 		group.Go(func() error {
-			err := w.attach(ctx, q, r)
-			if err != nil && ctx.Err() == nil {
+			err := w.attach(ctx, q, r, first)
+			if err != nil && !errors.Is(err, errSyncing) && ctx.Err() == nil {
 				watchErrors.WithLabelValues(gr.String()).Inc()
 				slog.Warn("watch unavailable",
 					"resource", gr.String(), "error", err)
@@ -222,6 +233,11 @@ func (w *watcher) refresh(ctx context.Context, q queue) {
 	ok := discoveryErr == nil && syncErr == nil
 	w.ready.Store(ok)
 	w.mu.RLock()
+	for r := range syncing {
+		if w.active[r.GroupResource()].resource == r {
+			delete(syncing, r)
+		}
+	}
 	activeWatches.Set(float64(len(w.active)))
 	w.mu.RUnlock()
 	if ok {
@@ -234,7 +250,7 @@ func (w *watcher) retire(ctx context.Context, old watched) {
 	_ = w.cache.RemoveInformer(ctx, old.object())
 }
 
-func (w *watcher) attach(ctx context.Context, q queue, r resource) error {
+func (w *watcher) attach(ctx context.Context, q queue, r resource, first bool) error {
 	timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	obj := r.object()
@@ -242,13 +258,13 @@ func (w *watcher) attach(ctx context.Context, q queue, r resource) error {
 	if err != nil {
 		return err
 	}
-	if !informers.WaitForCacheSync(timeout.Done(), informer.HasSynced) {
-		_ = w.cache.RemoveInformer(ctx, obj)
-		return errors.New("initial list did not sync")
+	// Give new informers a chance to sync now. Later passes only check their progress.
+	if !informer.HasSynced() && (!first ||
+		!informers.WaitForCacheSync(timeout.Done(), informer.HasSynced)) {
+		return errSyncing
 	}
 	owned, err := w.sink.Owned(timeout, r.GroupResource())
 	if err != nil {
-		_ = w.cache.RemoveInformer(ctx, obj)
 		return err
 	}
 	// Keep replayed adds from reconciling against the previous version.

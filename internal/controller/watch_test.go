@@ -117,10 +117,24 @@ func TestDynamicWatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var liveGets atomic.Int64
+	const slowGroup = "a.example.org"
+	const slowPath = "/apis/" + slowGroup + "/v1/widgets"
+	var liveGets, slowLists atomic.Int64
+	slowListDone := make(chan struct{})
 	observed := rest.CopyConfig(cfg)
 	observed.Wrap(func(rt http.RoundTripper) http.RoundTripper {
 		return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodGet && r.URL.Path == slowPath &&
+				(r.URL.Query().Get("watch") != "true" ||
+					r.URL.Query().Get("sendInitialEvents") == "true") &&
+				slowLists.Add(1) == 1 {
+				defer close(slowListDone)
+				select {
+				case <-time.After(45 * time.Second):
+				case <-r.Context().Done():
+					return nil, r.Context().Err()
+				}
+			}
 			if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/widgets/example") {
 				liveGets.Add(1)
 			}
@@ -168,7 +182,7 @@ func TestDynamicWatch(t *testing.T) {
 			},
 		}
 	}
-	for _, group := range []string{"a.example.org", "b.example.org"} {
+	for _, group := range []string{slowGroup, "b.example.org"} {
 		crd := &unstructured.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "apiextensions.k8s.io/v1",
@@ -202,6 +216,10 @@ func TestDynamicWatch(t *testing.T) {
 			_, createErr := r.Create(ctx, obj, metav1.CreateOptions{})
 			return createErr == nil
 		})
+		if group == slowGroup {
+			eventually(t, func() bool { return slowLists.Load() > 0 })
+			continue
+		}
 		k := archive.Key{
 			Group: group, Resource: "widgets",
 			Namespace: "default",
@@ -209,8 +227,18 @@ func TestDynamicWatch(t *testing.T) {
 		}
 		eventually(t, func() bool { return sink.value(k) == group })
 	}
-	gr := schema.GroupResource{Group: "a.example.org", Resource: "widgets"}
+	gr := schema.GroupResource{Group: slowGroup, Resource: "widgets"}
 	key := archive.Key{GroupResource: gr, Namespace: "default", Name: "example"}
+	select {
+	case <-slowListDone:
+		t.Fatal("second type was not archived during the slow initial list")
+	default:
+	}
+	<-slowListDone
+	eventually(t, func() bool { return sink.value(key) == slowGroup })
+	if n := slowLists.Load(); n != 1 {
+		t.Fatalf("slow initial list started %d times, want 1", n)
+	}
 	crd, err := crds.Get(ctx, "widgets."+gr.Group, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)

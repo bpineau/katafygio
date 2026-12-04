@@ -65,8 +65,8 @@ ConfigMaps. Other Helm-managed objects stay eligible. Namespace mode omits clust
 resources. Use `--dry-run` to see per-resource selection counts and a sample of pending file
 changes against a local archive.
 
-Katafygio lists and watches through controller-runtime. Initial sync is bounded across resource
-types. Reconciliation reads current objects from the informer cache. Reconnects, discovery and
+Katafygio lists and watches through controller-runtime. Slow initial lists continue across
+discovery cycles while other types reconcile from the informer cache. Reconnects, discovery and
 informer resync are internal. A missing API, including a CRD removed while Katafygio is stopped,
 leaves its saved manifests in place. If that API returns, a successful initial list reconciles
 the saved keys with the new contents.
