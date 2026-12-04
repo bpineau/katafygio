@@ -613,43 +613,43 @@ func DefaultExclusions() []string { <span class="cov4" title="33">return slices.
 
 // HasOwner reports whether an object belongs to another Kubernetes object.
 func HasOwner(obj *unstructured.Unstructured) bool {
-        <span class="cov6" title="261">refs, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "metadata", "ownerReferences")
+        <span class="cov6" title="262">refs, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "metadata", "ownerReferences")
         owners, _ := refs.([]any)
         return len(owners) &gt; 0
 </span>}
 
 // SkipReason explains why an object is excluded. An empty reason means it is included.
 func (p *Policy) SkipReason(k Key, obj *unstructured.Unstructured) string {
-        <span class="cov6" title="278">if p.ExcludeHelmReleases &amp;&amp; k.Group == "" &amp;&amp; k.Resource == "configmaps" &amp;&amp;
+        <span class="cov6" title="279">if p.ExcludeHelmReleases &amp;&amp; k.Group == "" &amp;&amp; k.Resource == "configmaps" &amp;&amp;
                 strings.HasPrefix(k.Name, "sh.helm.release.v1.") </span>{
                 <span class="cov1" title="1">owner, _, _ := unstructured.NestedString(obj.Object, "metadata", "labels", "owner")
                 if owner == "helm" </span>{
                         <span class="cov1" title="1">return "Helm release"
 </span>                }
         }
-        <span class="cov6" title="277">if p.IgnoreOwned &amp;&amp; HasOwner(obj) </span>{
+        <span class="cov6" title="278">if p.IgnoreOwned &amp;&amp; HasOwner(obj) </span>{
                 <span class="cov2" title="5">return "ownerReference"
 </span>        }
-        <span class="cov6" title="272">if len(p.names) &gt; 0 </span>{
+        <span class="cov6" title="273">if len(p.names) &gt; 0 </span>{
                 <span class="cov0" title="0">name := strings.Join(lo.Compact([]string{k.Namespace, k.Name}), "/")
                 if p.names[strings.ToLower(obj.GetKind())+":"+name] ||
                         p.names[k.GroupResource.String()+":"+name] </span>{
                         <span class="cov0" title="0">return "excluded object"
 </span>                }
         }
-        <span class="cov6" title="272">if k.Namespace != "" </span>{
-                <span class="cov5" title="52">for _, re := range p.namespaces </span>{
+        <span class="cov6" title="273">if k.Namespace != "" </span>{
+                <span class="cov5" title="53">for _, re := range p.namespaces </span>{
                         <span class="cov0" title="0">if re.MatchString(k.Namespace) </span>{
                                 <span class="cov0" title="0">return "excluded namespace"
 </span>                        }
                 }
         }
-        <span class="cov6" title="272">return ""</span>
+        <span class="cov6" title="273">return ""</span>
 }
 
 // Includes reports whether a discovered object belongs in the archive.
 func (p *Policy) Includes(k Key, obj *unstructured.Unstructured) bool {
-        <span class="cov6" title="271">return p.SkipReason(k, obj) == ""
+        <span class="cov6" title="272">return p.SkipReason(k, obj) == ""
 </span>}
 
 // Changed compares membership and the archived fields of two versions of an object.
@@ -661,7 +661,7 @@ func (p *Policy) Changed(k Key, old, next *unstructured.Unstructured) bool {
         <span class="cov5" title="122">if !equalFields(
                 old.Object,
                 next.Object,
-                func(k string) bool </span>{ <span class="cov7" title="830">return k == "status" || k == "metadata" }</span>,
+                func(k string) bool </span>{ <span class="cov7" title="827">return k == "status" || k == "metadata" }</span>,
         ) {
                 <span class="cov2" title="6">return true
 </span>        }
@@ -678,7 +678,7 @@ func (p *Policy) Changed(k Key, old, next *unstructured.Unstructured) bool {
 }
 
 func objectMap(v any) map[string]any {
-        <span class="cov7" title="503">m, _ := v.(map[string]any)
+        <span class="cov7" title="504">m, _ := v.(map[string]any)
         return m
 </span>}
 
@@ -687,14 +687,14 @@ func objectMap(v any) map[string]any {
 func equalFields(a, b map[string]any, skip func(string) bool) bool {
         <span class="cov7" title="466">n := 0
         for k, v := range a </span>{
-                <span class="cov7" title="710">if skip != nil &amp;&amp; skip(k) </span>{
-                        <span class="cov6" title="224">continue</span>
+                <span class="cov7" title="707">if skip != nil &amp;&amp; skip(k) </span>{
+                        <span class="cov6" title="223">continue</span>
                 }
-                <span class="cov7" title="486">other, ok := b[k]
+                <span class="cov7" title="484">other, ok := b[k]
                 if !ok || !equalValue(v, other) </span>{
                         <span class="cov3" title="12">return false
 </span>                }
-                <span class="cov7" title="474">n++</span>
+                <span class="cov7" title="472">n++</span>
         }
         <span class="cov7" title="454">if skip == nil </span>{
                 <span class="cov5" title="107">return n == len(b)
@@ -708,7 +708,7 @@ func equalFields(a, b map[string]any, skip func(string) bool) bool {
 }
 
 func equalValue(a, b any) bool {
-        <span class="cov7" title="486">switch v := a.(type) </span>{
+        <span class="cov7" title="484">switch v := a.(type) </span>{
         case map[string]any:
                 <span class="cov5" title="113">w, ok := b.(map[string]any)
                 return ok &amp;&amp; equalFields(v, w, nil)</span>
@@ -716,18 +716,18 @@ func equalValue(a, b any) bool {
                 <span class="cov0" title="0">w, ok := b.([]any)
                 return ok &amp;&amp; slices.EqualFunc(v, w, equalValue)</span>
         default:
-                <span class="cov7" title="373">return a == b</span>
+                <span class="cov7" title="371">return a == b</span>
         }
 }
 
 func volatile(key string) bool {
-        <span class="cov7" title="577">switch key </span>{
+        <span class="cov7" title="583">switch key </span>{
         case "selfLink", "uid", "resourceVersion", "generation", "managedFields",
                 "creationTimestamp", "deletionTimestamp",
                 "deletionGracePeriodSeconds", "clusterName":
-                <span class="cov6" title="247">return true</span>
+                <span class="cov6" title="251">return true</span>
         }
-        <span class="cov6" title="330">return false</span>
+        <span class="cov6" title="332">return false</span>
 }
 
 func ignoredAnnotation(obj *unstructured.Unstructured) func(string) bool {
@@ -760,11 +760,11 @@ func coreKind(obj *unstructured.Unstructured, kinds ...string) bool {
 
 // Project returns a stable, read-only view of the declarative fields.
 func Project(obj *unstructured.Unstructured) Document {
-        <span class="cov4" title="40">doc := maps.Clone(obj.Object)
+        <span class="cov4" title="41">doc := maps.Clone(obj.Object)
         delete(doc, "status")
         md := maps.Clone(objectMap(doc["metadata"]))
-        maps.DeleteFunc(md, func(k string, _ any) bool </span>{ <span class="cov5" title="127">return volatile(k) }</span>)
-        <span class="cov4" title="40">if annotations, ok := md["annotations"].(map[string]any); ok </span>{
+        maps.DeleteFunc(md, func(k string, _ any) bool </span>{ <span class="cov6" title="133">return volatile(k) }</span>)
+        <span class="cov4" title="41">if annotations, ok := md["annotations"].(map[string]any); ok </span>{
                 <span class="cov3" title="11">a := maps.Clone(annotations)
                 ignore := ignoredAnnotation(obj)
                 maps.DeleteFunc(a, func(k string, _ any) bool </span>{ <span class="cov3" title="11">return ignore(k) }</span>)
@@ -774,7 +774,7 @@ func Project(obj *unstructured.Unstructured) Document {
                         <span class="cov2" title="4">md["annotations"] = a
 </span>                }
         }
-        <span class="cov4" title="40">doc["metadata"] = md
+        <span class="cov4" title="41">doc["metadata"] = md
         return doc</span>
 }
 </pre>
@@ -810,18 +810,18 @@ func (p *pending) add(q queue, k archive.Key) {
 }
 
 func (p *pending) current(k archive.Key) uint64 {
-        <span class="cov9" title="15">p.mu.Lock()
+        <span class="cov9" title="16">p.mu.Lock()
         defer p.mu.Unlock()
         return p.keys[k]
 </span>}
 
 func (p *pending) complete(k archive.Key, rev uint64) {
-        <span class="cov9" title="15">p.mu.Lock()
+        <span class="cov9" title="16">p.mu.Lock()
         defer p.mu.Unlock()
         if p.keys[k] == rev </span>{
-                <span class="cov9" title="14">delete(p.keys, k)
+                <span class="cov9" title="15">delete(p.keys, k)
 </span>        }
-        <span class="cov9" title="15">if p.draining &amp;&amp; len(p.keys) == 0 &amp;&amp; p.drained != nil </span>{
+        <span class="cov9" title="16">if p.draining &amp;&amp; len(p.keys) == 0 &amp;&amp; p.drained != nil </span>{
                 <span class="cov1" title="1">close(p.drained)
                 p.drained = nil
 </span>        }
@@ -906,7 +906,7 @@ type resource struct {
 }
 
 func (r resource) object() *unstructured.Unstructured {
-        <span class="cov4" title="18">obj := &amp;unstructured.Unstructured{}
+        <span class="cov4" title="19">obj := &amp;unstructured.Unstructured{}
         obj.SetGroupVersionKind(r.GroupVersion().WithKind(r.Kind))
         return obj
 </span>}
@@ -1389,33 +1389,33 @@ func (w *watcher) events(r resource, q queue) informers.ResourceEventHandlerFunc
 }
 
 func (w *watcher) reconcile(ctx context.Context, k archive.Key) (reconcile.Result, error) {
-        <span class="cov7" title="13">revision := w.pending.current(k)
+        <span class="cov7" title="14">revision := w.pending.current(k)
         err := w.persist(ctx, k)
         if err == nil </span>{
-                <span class="cov7" title="13">w.pending.complete(k, revision)
+                <span class="cov7" title="14">w.pending.complete(k, revision)
 </span>        }
-        <span class="cov7" title="13">return reconcile.Result{}, err</span>
+        <span class="cov7" title="14">return reconcile.Result{}, err</span>
 }
 
 func (w *watcher) persist(ctx context.Context, k archive.Key) error {
-        <span class="cov7" title="13">w.mu.RLock()
+        <span class="cov7" title="14">w.mu.RLock()
         defer w.mu.RUnlock()
         r, ok := w.active[k.GroupResource]
         if !ok </span>{
                 <span class="cov0" title="0">return nil
 </span>        }
-        <span class="cov7" title="13">obj := r.object()
+        <span class="cov7" title="14">obj := r.object()
         err := w.cache.Get(ctx, client.ObjectKey{Namespace: k.Namespace, Name: k.Name}, obj)
         if apierrors.IsNotFound(err) </span>{
                 <span class="cov2" title="2">return w.sink.Delete(ctx, k)
 </span>        }
-        <span class="cov7" title="11">if err != nil </span>{
+        <span class="cov7" title="12">if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov7" title="11">if !w.Policy.Includes(k, obj) </span>{
+        <span class="cov7" title="12">if !w.Policy.Includes(k, obj) </span>{
                 <span class="cov1" title="1">return w.sink.Delete(ctx, k)
 </span>        }
-        <span class="cov6" title="10">return w.sink.Upsert(ctx, k, archive.Project(obj))</span>
+        <span class="cov7" title="11">return w.sink.Upsert(ctx, k, archive.Project(obj))</span>
 }
 </pre>
 		
@@ -2179,11 +2179,11 @@ func (g *Git) recover(ctx context.Context) error {
 
 // Commit records changes to managed paths and preserves unrelated staged files.
 func (g *Git) Commit(ctx context.Context) (bool, error) {
-        <span class="cov6" title="23">f := g.Files
+        <span class="cov5" title="22">f := g.Files
         f.mu.Lock()
         defer f.mu.Unlock()
         if len(f.dirty) == 0 </span>{
-                <span class="cov3" title="5">return false, nil
+                <span class="cov3" title="4">return false, nil
 </span>        }
         <span class="cov5" title="18">paths := make([]string, 0, len(f.dirty))
         var missing []string
@@ -2348,12 +2348,12 @@ func (g *Git) Run(ctx context.Context, interval time.Duration) error {
         <span class="cov1" title="1">defer func() </span>{ <span class="cov1" title="1">&lt;-done }</span>()
         <span class="cov1" title="1">push &lt;- struct{}{}
         batchAt(ctx, interval, func() </span>{
-                <span class="cov2" title="2">changed, err := g.Commit(ctx)
+                <span class="cov1" title="1">changed, err := g.Commit(ctx)
                 if err != nil &amp;&amp; ctx.Err() == nil </span>{
                         <span class="cov0" title="0">publishErrors.WithLabelValues("commit").Inc()
                         slog.Error("commit pending", "error", err)
 </span>                }
-                <span class="cov2" title="2">if changed </span>{
+                <span class="cov1" title="1">if changed </span>{
                         <span class="cov1" title="1">select </span>{
                         case push &lt;- struct{}{}:<span class="cov1" title="1"></span>
                         default:<span class="cov0" title="0"></span>
@@ -2368,11 +2368,11 @@ func batchAt(ctx context.Context, interval time.Duration, commit func()) {
         <span class="cov2" title="2">timer := time.NewTimer(interval)
         defer timer.Stop()
         for </span>{
-                <span class="cov3" title="6">select </span>{
+                <span class="cov3" title="5">select </span>{
                 case &lt;-ctx.Done():
                         <span class="cov2" title="2">return</span>
                 case &lt;-timer.C:
-                        <span class="cov3" title="4">commit()
+                        <span class="cov2" title="3">commit()
                         timer.Reset(interval)</span>
                 }
         }
