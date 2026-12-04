@@ -136,10 +136,16 @@ func (o *options) load(flags *pflag.FlagSet) error {
 		}
 		break
 	}
-	for name := range values {
-		if flags.Lookup(name) == nil || name == "config" {
+	settings := make(map[string]any, len(values))
+	for name, value := range values {
+		flag := flags.Lookup(name)
+		if flag == nil || name == "config" {
 			return fmt.Errorf("unknown configuration setting %q", name)
 		}
+		if _, exists := settings[flag.Name]; exists {
+			return fmt.Errorf("duplicate configuration setting %q", flag.Name)
+		}
+		settings[flag.Name] = value
 	}
 	var loadErr error
 	ownerSet := flags.Changed("exclude-having-owner-ref")
@@ -152,7 +158,7 @@ func (o *options) load(flags *pflag.FlagSet) error {
 		if f.Name == "kubeconfig" && !fromEnv {
 			raw, fromEnv = os.LookupEnv("KF_KUBE_CONFIG")
 		}
-		value, fromFile := values[f.Name]
+		value, fromFile := settings[f.Name]
 		switch {
 		case fromEnv:
 			if list, isSlice := f.Value.(pflag.SliceValue); isSlice {

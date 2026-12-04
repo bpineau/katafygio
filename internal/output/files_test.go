@@ -23,7 +23,7 @@ var sample = archive.Key{
 func TestOwnershipAndPreview(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	options := Options{Directory: dir, Source: "cluster-A", Scope: "one"}
+	options := Options{Directory: dir, Source: "cluster-A", AlternateUID: "ca-A", Scope: "one"}
 	f, err := Open(options)
 	if err != nil {
 		t.Fatal(err)
@@ -42,11 +42,11 @@ func TestOwnershipAndPreview(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	options.Source = "cluster-B"
+	options.Source, options.AlternateUID = "cluster-B", "ca-B"
 	if _, err = Open(options); err == nil {
 		t.Fatal("different cluster accepted")
 	}
-	options.Source = "cluster-A"
+	options.Source, options.AlternateUID = "cluster-A", ""
 	options.DryRun = true
 	f, err = Open(options)
 	if err != nil {

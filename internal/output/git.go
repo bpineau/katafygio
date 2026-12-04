@@ -100,11 +100,11 @@ func OpenGit(ctx context.Context, o Options, remote string, timeout time.Duratio
 	}
 	_, statErr := os.Stat(filepath.Join(o.Directory, binding))
 	if errors.Is(statErr, fs.ErrNotExist) {
-		tracked, err := g.trackedAtHead(ctx, []string{binding})
+		tracked, err := g.bindingAtHead(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if len(tracked) > 0 {
+		if tracked {
 			return nil, errors.New("restore the missing archive binding from HEAD")
 		}
 	} else if statErr != nil {
@@ -216,11 +216,17 @@ func (g *Git) recover(ctx context.Context) error {
 		case !errors.Is(statErr, fs.ErrNotExist):
 			return statErr
 		}
+		previous := "HEAD:" + path
 		switch entry[0] {
-		case '?', '!', 'A': // Untracked, ignored or staged for the first time.
+		case '?', '!':
 			continue
+		case 'A':
+			if statErr == nil {
+				continue
+			}
+			previous = ":" + path // A staged addition may now exist only in the index.
 		}
-		old, err := g.git(ctx, nil, "show", "HEAD:"+path)
+		old, err := g.git(ctx, nil, "show", previous)
 		if err != nil {
 			return err
 		}
@@ -256,7 +262,6 @@ func (g *Git) Commit(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	paths := make([]string, 0, len(f.dirty))
-	var missing []string
 	for path, ready := range f.dirty {
 		if !ready {
 			continue
@@ -271,73 +276,52 @@ func (g *Git) Commit(ctx context.Context) (bool, error) {
 					path,
 				)
 			}
-			paths = append(paths, path)
-		case errors.Is(err, fs.ErrNotExist):
-			missing = append(missing, path)
-		default:
+		case !errors.Is(err, fs.ErrNotExist):
 			return false, err
 		}
-	}
-	// A key created and removed in one batch has no path at HEAD.
-	if len(missing) > 0 {
-		deleted, err := g.trackedAtHead(ctx, missing)
-		if err != nil {
-			return false, err
-		}
-		paths = append(paths, deleted...)
+		paths = append(paths, path)
 	}
 	if len(paths) == 0 {
-		maps.DeleteFunc(f.dirty, func(_ string, ready bool) bool { return ready })
 		return false, nil
 	}
-	input := []byte(strings.Join(paths, "\x00") + "\x00")
-	const fromStdin = "--pathspec-from-file=-"
-	const nul = "--pathspec-file-nul"
-	if _, err := g.git(ctx, input, "add", "-f", "-A", fromStdin, nul); err != nil {
+	nulPaths := func(paths []string) []byte {
+		return []byte(strings.Join(paths, "\x00") + "\x00")
+	}
+	// update-index also accepts deletions staged by an interrupted commit.
+	_, err := g.git(ctx, nulPaths(paths), "update-index", "--add", "--remove", "-z", "--stdin")
+	if err != nil {
 		return false, err
 	}
 	out, err := g.git(ctx, nil, "diff", "--cached", "--name-only", "--no-renames", "-z")
 	if err != nil {
 		return false, err
 	}
-	changed := false
+	paths = paths[:0]
 	for path := range strings.SplitSeq(string(out), "\x00") {
 		if f.dirty[path] {
-			changed = true
-			break
+			paths = append(paths, path)
 		}
 	}
-	if changed {
+	if len(paths) > 0 {
 		// Commit only owned paths, preserving the user's staging area.
-		_, err = g.git(ctx, input, "commit", "--only", "-m", "Kubernetes cluster change",
-			fromStdin, nul)
+		_, err = g.git(ctx, nulPaths(paths), "commit", "--only", "--pathspec-from-file=-",
+			"--pathspec-file-nul", "-m", "Kubernetes cluster change")
 		if err != nil {
 			return false, err
 		}
 		lastCommit.SetToCurrentTime()
 	}
 	maps.DeleteFunc(f.dirty, func(_ string, ready bool) bool { return ready })
-	return changed, nil
+	return len(paths) > 0, nil
 }
 
-// ls-tree takes paths as arguments. Chunk them to stay below process argument limits.
-func (g *Git) trackedAtHead(ctx context.Context, missing []string) ([]string, error) {
+func (g *Git) bindingAtHead(ctx context.Context) (bool, error) {
 	head, err := g.head(ctx)
 	if err != nil || len(head) == 0 {
-		return nil, err
+		return false, err
 	}
-	var paths []string
-	for chunk := range slices.Chunk(missing, 128) {
-		args := []string{"ls-tree", "-z", "--name-only", "HEAD", "--"}
-		out, err := g.git(ctx, nil, append(args, chunk...)...)
-		if err != nil {
-			return nil, err
-		}
-		paths = append(paths, strings.FieldsFunc(string(out), func(r rune) bool {
-			return r == 0
-		})...)
-	}
-	return paths, nil
+	out, err := g.git(ctx, nil, "ls-tree", "--name-only", "HEAD", "--", binding)
+	return len(out) > 0, err
 }
 
 func (g *Git) head(ctx context.Context) ([]byte, error) {

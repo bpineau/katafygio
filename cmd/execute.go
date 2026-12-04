@@ -66,17 +66,18 @@ func (o *options) run(ctx context.Context) error {
 		return err
 	}
 	cluster.Preview = o.dryRun
-	id, err := cluster.Identity(ctx)
+	id, alternate, err := cluster.Identity(ctx)
 	if err != nil {
 		return err
 	}
 	opts := output.Options{
-		Directory:   o.directory,
-		Source:      id,
-		Scope:       p.Scope(o.namespace, selector.String()),
-		DryRun:      o.dryRun,
-		Adopt:       o.adopt,
-		AcceptScope: o.acceptScope,
+		Directory:    o.directory,
+		Source:       id,
+		AlternateUID: alternate,
+		Scope:        p.Scope(o.namespace, selector.String()),
+		DryRun:       o.dryRun,
+		Adopt:        o.adopt,
+		AcceptScope:  o.acceptScope,
 	}
 	var sink interface {
 		archive.Sink

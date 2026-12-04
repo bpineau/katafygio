@@ -32,13 +32,22 @@ const binding = stateDir + "/source.json"
 
 // Options identifies an archive and the source and selection it belongs to.
 type Options struct {
-	Directory, Source, Scope   string
-	DryRun, Adopt, AcceptScope bool
+	Directory, Source, AlternateUID, Scope string
+	DryRun, Adopt, AcceptScope             bool
 }
 
 type claim struct {
 	Key  archive.Key
 	Path string
+}
+
+type sourceBinding struct {
+	Source, Scope string
+	AlternateUID  string `json:",omitempty"`
+}
+
+func (b sourceBinding) matches(uid string) bool {
+	return b.Source != "" && uid != "" && (uid == b.Source || uid == b.AlternateUID)
 }
 
 // Files stores YAML manifests with a durable claim for each managed path.
@@ -119,14 +128,19 @@ func (f *Files) load() error {
 		return err
 	}
 	data, err := f.root.ReadFile(binding)
-	var prev struct{ Source, Scope string }
+	var prev sourceBinding
+	next := sourceBinding{Source: f.Source, Scope: f.Scope, AlternateUID: f.AlternateUID}
 	switch {
 	case err == nil:
 		if err = json.Unmarshal(data, &prev); err != nil {
 			return err
 		}
-		if prev.Source != f.Source {
+		if !prev.matches(next.Source) && !prev.matches(next.AlternateUID) {
 			return fmt.Errorf("destination belongs to another cluster")
+		}
+		// Keep the verified pair when current permissions expose only one UID.
+		if next.AlternateUID == "" {
+			next.Source, next.AlternateUID = prev.Source, prev.AlternateUID
 		}
 		if prev.Scope != f.Scope && !f.DryRun && !f.AcceptScope {
 			return fmt.Errorf(
@@ -182,8 +196,8 @@ func (f *Files) load() error {
 	if err = f.resumeMove(); err != nil {
 		return err
 	}
-	if !f.DryRun && (prev.Source != f.Source || prev.Scope != f.Scope) {
-		return f.writeJSON(binding, struct{ Source, Scope string }{f.Source, f.Scope})
+	if !f.DryRun && prev != next {
+		return f.writeJSON(binding, next)
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"k8s.io/client-go/tools/clientcmd"
@@ -27,11 +28,17 @@ func TestDumpAndPreview(t *testing.T) {
 		{"name": "events", "kind": "Event", "namespaced": true,
 			"verbs": []string{"list", "watch"}},
 	}
+	const namespace = "/api/v1/namespaces/demo"
+	const rootCA = namespace + "/configmaps/kube-root-ca.crt"
 	responses := map[string]any{
 		"/api":    map[string]any{"kind": "APIVersions", "versions": []string{"v1"}},
 		"/apis":   map[string]any{"kind": "APIGroupList", "groups": []any{}},
 		"/api/v1": map[string]any{"groupVersion": "v1", "resources": resources},
-		"/api/v1/namespaces/demo/configmaps/kube-root-ca.crt": map[string]any{
+		namespace: map[string]any{
+			"apiVersion": "v1", "kind": "Namespace",
+			"metadata": map[string]string{"uid": "namespace-id"},
+		},
+		rootCA: map[string]any{
 			"apiVersion": "v1", "kind": "ConfigMap",
 			"metadata": map[string]string{"uid": "stable-id"},
 		},
@@ -39,9 +46,14 @@ func TestDumpAndPreview(t *testing.T) {
 			"apiVersion": "v1", "kind": "ConfigMapList", "items": []any{object},
 		},
 	}
+	var denied atomic.Value
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/namespaces/demo" {
-			http.Error(w, "forbidden", http.StatusForbidden)
+		if r.URL.Path == denied.Load() {
+			status := http.StatusForbidden
+			if r.URL.Path == rootCA {
+				status = http.StatusServiceUnavailable
+			}
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
 		reply, ok := responses[r.URL.Path]
@@ -56,7 +68,8 @@ func TestDumpAndPreview(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	kubeconfig := fixtureConfig(t, server.URL)
-	for _, mode := range []string{"--no-git", "--dump-only"} {
+	modes := map[string]string{"--no-git": namespace, "--dump-only": rootCA}
+	for mode, initiallyDenied := range modes {
 		t.Run(mode, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "archive")
 			args := []string{"--config", os.DevNull, "--kubeconfig", kubeconfig,
@@ -69,6 +82,7 @@ func TestDumpAndPreview(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			denied.Store(initiallyDenied)
 			run("--dry-run")
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Fatalf("preview touched destination: %v", err)
@@ -79,6 +93,11 @@ func TestDumpAndPreview(t *testing.T) {
 			if err != nil || !bytes.Contains(data, []byte("color: blue")) {
 				t.Fatalf("archived manifest: %s (%v)", data, err)
 			}
+			denied.Store("")
+			run()
+			denied.Store(rootCA)
+			run()
+			denied.Store(namespace)
 			run("--dry-run")
 			run("--migrate-layout")
 		})
@@ -123,6 +142,7 @@ func TestSettingsSources(t *testing.T) {
 		{"only-kind: 123", "", "", false}, {"only-kind: [42]", "", "", false},
 		{"no-git: maybe", "", "", false}, {"unknown: field", "", "", false},
 		{"invalid: [", "", "", false},
+		{"kube-config: first\nkubeconfig: second", "", "", false},
 	} {
 		t.Run(tc.yaml, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "settings.yaml")

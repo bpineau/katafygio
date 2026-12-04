@@ -82,7 +82,7 @@ func TestIdentityFailureDoesNotSwitchSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id, err := c.Identity(t.Context())
+			id, _, err := c.Identity(t.Context())
 			if status == http.StatusForbidden {
 				if err != nil || id != "stable" || fallback.Load() != 1 {
 					t.Fatal(id, err, fallback.Load())

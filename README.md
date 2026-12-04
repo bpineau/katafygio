@@ -87,8 +87,10 @@ longer present remain unowned. After adoption, run `--dry-run --migrate-layout` 
 renames, then `--migrate-layout` to record the layout change in a separate commit. Supply the
 same selection and directory on both commands. When an existing archive's selection changes,
 preview the result before passing `--accept-scope-change`. A destination bound to another source
-is rejected. Identity comes from the source namespace UID (kube-system in cluster mode), with
-the namespace's kube-root-ca.crt ConfigMap UID as a fallback for restricted accounts.
+is rejected. Cluster mode uses the UID of the `kube-system` namespace. Namespace mode records
+the UIDs it can read from the namespace and its `kube-root-ca.crt` ConfigMap. A subsequent run
+must match at least one recorded UID. For an older archive, run once with access to both
+objects before revoking access to its original UID.
 
 `--profile legacy` restores the broad historical resource and owner selection. Secret payloads
 always require explicit opt-in. The old Helm chart also excluded ReplicaSets, Endpoints and

@@ -76,8 +76,14 @@ func TestContextSelectsEndpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := New()
+			settings := filepath.Join(t.TempDir(), "settings.yaml")
+			configYAML := []byte("kube-config: " + file)
+			if err := os.WriteFile(settings, configYAML, 0600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "unused"))
 			cmd.SetArgs([]string{
-				"--config", os.DevNull, "--kubeconfig", file,
+				"--config", settings,
 				"--context", selected, "--dump-only", "--dry-run",
 			})
 			err := cmd.ExecuteContext(t.Context())

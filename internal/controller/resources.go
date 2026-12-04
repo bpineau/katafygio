@@ -132,25 +132,33 @@ func (c *Cluster) pruneExcluded(ctx context.Context, types catalog, sink archive
 	return nil
 }
 
-// Identity reads a Kubernetes UID that binds storage to the observed source.
-func (c *Cluster) Identity(ctx context.Context) (string, error) {
+// Identity returns the primary source UID and, when readable, a second UID for the same namespace.
+func (c *Cluster) Identity(ctx context.Context) (string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	ns := lo.CoalesceOrEmpty(c.Namespace, "kube-system")
+	uid := func(client dynamic.ResourceInterface, name string) (string, error) {
+		obj, err := client.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return "", fmt.Errorf("read source identity: %w", err)
+		}
+		if obj.GetUID() == "" {
+			return "", errors.New("source identity has no UID")
+		}
+		return string(obj.GetUID()), nil
+	}
 	core := schema.GroupVersion{Version: "v1"}
 	namespaces := c.dynamic.Resource(core.WithResource("namespaces"))
-	obj, err := namespaces.Get(ctx, ns, metav1.GetOptions{})
-	if apierrors.IsForbidden(err) && c.Namespace != "" {
-		configMaps := c.dynamic.Resource(core.WithResource("configmaps")).Namespace(ns)
-		obj, err = configMaps.Get(ctx, "kube-root-ca.crt", metav1.GetOptions{})
+	ns, err := uid(namespaces, lo.CoalesceOrEmpty(c.Namespace, "kube-system"))
+	if c.Namespace == "" || (err != nil && !apierrors.IsForbidden(err)) {
+		return ns, "", err
 	}
-	if err != nil {
-		return "", fmt.Errorf("read source identity: %w", err)
+	configMaps := c.dynamic.Resource(core.WithResource("configmaps")).Namespace(c.Namespace)
+	ca, caErr := uid(configMaps, "kube-root-ca.crt")
+	if ns == "" {
+		return ca, "", caErr
 	}
-	if obj.GetUID() == "" {
-		return "", errors.New("source identity has no UID")
-	}
-	return string(obj.GetUID()), nil
+	// The namespace already proves the source if its ConfigMap is unavailable.
+	return ns, ca, nil
 }
 
 // Dump prunes only after observing every page of the selected resource successfully.

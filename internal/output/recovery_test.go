@@ -214,8 +214,8 @@ func TestInterruptedCommitRetriesDeletions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer g.Close()
-	if err = g.Upsert(t.Context(), sample, archive.Document{"kind": "ConfigMap"}); err != nil {
+	doc := archive.Document{"kind": "ConfigMap"}
+	if err = g.Upsert(t.Context(), sample, doc); err != nil {
 		t.Fatal(err)
 	}
 	if err = g.Flush(t.Context()); err != nil {
@@ -229,11 +229,31 @@ func TestInterruptedCommitRetriesDeletions(t *testing.T) {
 	if _, err = g.Commit(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored interrupted Git operation", err)
 	}
+	transient := sample
+	transient.Name = "short-lived"
+	if err = g.Upsert(t.Context(), transient, doc); err != nil {
+		t.Fatal(err)
+	}
+	// Git staged the batch, then the short-lived object disappeared before the restart.
+	gitCmd(t, g.dir, "add", "-A", "--", canonical(sample), marker(sample),
+		canonical(transient), marker(transient))
+	if err = g.Delete(t.Context(), transient); err != nil {
+		t.Fatal(err)
+	}
+	g.Close()
+	g, err = OpenGit(t.Context(), opts, "", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
 	if err = g.Flush(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitCmd(t, g.dir, "ls-tree", "HEAD", "--", canonical(sample)); got != "" {
 		t.Fatal("lost the pending deletion", got)
+	}
+	if staged := gitCmd(t, g.dir, "diff", "--cached", "--name-only"); staged != "" {
+		t.Fatal("stale staged additions", staged)
 	}
 }
 
