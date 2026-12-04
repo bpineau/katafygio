@@ -57,19 +57,19 @@
 				
 				<option value="file0">github.com/bpineau/katafygio/cmd/execute.go (88.7%)</option>
 				
-				<option value="file1">github.com/bpineau/katafygio/cmd/flags.go (91.5%)</option>
+				<option value="file1">github.com/bpineau/katafygio/cmd/flags.go (91.9%)</option>
 				
 				<option value="file2">github.com/bpineau/katafygio/internal/archive/archive.go (92.2%)</option>
 				
 				<option value="file3">github.com/bpineau/katafygio/internal/controller/drain.go (96.4%)</option>
 				
-				<option value="file4">github.com/bpineau/katafygio/internal/controller/resources.go (82.9%)</option>
+				<option value="file4">github.com/bpineau/katafygio/internal/controller/resources.go (83.6%)</option>
 				
 				<option value="file5">github.com/bpineau/katafygio/internal/controller/watch.go (82.4%)</option>
 				
-				<option value="file6">github.com/bpineau/katafygio/internal/output/files.go (85.0%)</option>
+				<option value="file6">github.com/bpineau/katafygio/internal/output/files.go (85.6%)</option>
 				
-				<option value="file7">github.com/bpineau/katafygio/internal/output/git.go (84.7%)</option>
+				<option value="file7">github.com/bpineau/katafygio/internal/output/git.go (83.1%)</option>
 				
 				<option value="file8">github.com/bpineau/katafygio/internal/output/metrics.go (100.0%)</option>
 				
@@ -124,120 +124,121 @@ import (
 )
 
 func (o *options) run(ctx context.Context) error {
-        <span class="cov10" title="21">if o.interval &lt;= 0 || o.timeout &lt;= 0 </span>{
+        <span class="cov10" title="25">if o.interval &lt;= 0 || o.timeout &lt;= 0 </span>{
                 <span class="cov1" title="1">return errors.New("commit interval and Git timeout must be positive")
 </span>        }
-        <span class="cov9" title="20">if o.port &lt; 0 || o.port &gt; 65535 </span>{
+        <span class="cov9" title="24">if o.port &lt; 0 || o.port &gt; 65535 </span>{
                 <span class="cov1" title="1">return errors.New("probe port must be between 0 and 65535")
 </span>        }
-        <span class="cov9" title="19">if o.namespace != "" &amp;&amp; len(o.ExcludeNamespaces) &gt; 0 </span>{
+        <span class="cov9" title="23">if o.namespace != "" &amp;&amp; len(o.ExcludeNamespaces) &gt; 0 </span>{
                 <span class="cov1" title="1">return errors.New("--namespace and --exclude-namespaces are mutually exclusive")
 </span>        }
-        <span class="cov9" title="18">if err := output.ValidateRemote(o.remote); err != nil </span>{
+        <span class="cov9" title="22">if err := output.ValidateRemote(o.remote); err != nil </span>{
                 <span class="cov1" title="1">return err
 </span>        }
-        <span class="cov9" title="17">p, err := archive.NewPolicy(o.Rules)
+        <span class="cov9" title="21">p, err := archive.NewPolicy(o.Rules)
         if err != nil </span>{
-                <span class="cov3" title="2">return err
+                <span class="cov2" title="2">return err
 </span>        }
-        <span class="cov9" title="15">selector, err := labels.Parse(o.filter)
+        <span class="cov9" title="19">selector, err := labels.Parse(o.filter)
         if err != nil </span>{
                 <span class="cov1" title="1">return fmt.Errorf("invalid label selector: %w", err)
 </span>        }
-        <span class="cov8" title="14">if err = o.configureLogs(); err != nil </span>{
-                <span class="cov3" title="2">return err
+        <span class="cov9" title="18">if err = o.configureLogs(); err != nil </span>{
+                <span class="cov2" title="2">return err
 </span>        }
-        <span class="cov8" title="12">rules := clientcmd.NewDefaultClientConfigLoadingRules()
+        <span class="cov8" title="16">rules := clientcmd.NewDefaultClientConfigLoadingRules()
         rules.ExplicitPath = o.kubeconfig
         overrides := &amp;clientcmd.ConfigOverrides{
                 CurrentContext: o.kubeContext,
                 ClusterInfo:    api.Cluster{Server: o.apiServer},
 </span>        }
-        <span class="cov8" title="12">loading := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
+        <span class="cov8" title="16">loading := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
         cfg, err := loading.ClientConfig()
         if err != nil </span>{
                 <span class="cov1" title="1">return err
 </span>        }
         // Discovery, direct lists and all informers share one API request budget.
-        <span class="cov8" title="11">cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(20, 40)
+        <span class="cov8" title="15">cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(20, 40)
         cfg.UserAgent = "katafygio/" + version
         cluster, err := controller.New(cfg, p, o.namespace, selector.String())
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov8" title="11">cluster.Preview = o.dryRun
-        id, err := cluster.Identity(ctx)
+        <span class="cov8" title="15">cluster.Preview = o.dryRun
+        id, alternate, err := cluster.Identity(ctx)
         if err != nil </span>{
-                <span class="cov3" title="2">return err
+                <span class="cov2" title="2">return err
 </span>        }
-        <span class="cov7" title="9">opts := output.Options{
-                Directory:   o.directory,
-                Source:      id,
-                Scope:       p.Scope(o.namespace, selector.String()),
-                DryRun:      o.dryRun,
-                Adopt:       o.adopt,
-                AcceptScope: o.acceptScope,
+        <span class="cov8" title="13">opts := output.Options{
+                Directory:    o.directory,
+                Source:       id,
+                AlternateUID: alternate,
+                Scope:        p.Scope(o.namespace, selector.String()),
+                DryRun:       o.dryRun,
+                Adopt:        o.adopt,
+                AcceptScope:  o.acceptScope,
 </span>        }
-        <span class="cov7" title="9">var sink interface {
+        <span class="cov8" title="13">var sink interface {
                 archive.Sink
                 Close()
 </span>        }
-        <span class="cov7" title="9">var publish manager.Runnable
+        <span class="cov8" title="13">var publish manager.Runnable
         if o.noGit || o.dryRun </span>{
-                <span class="cov6" title="7">sink, err = output.Open(opts)
+                <span class="cov7" title="9">sink, err = output.Open(opts)
 </span>        } else {
-                <span class="cov3" title="2">git, openErr := output.OpenGit(ctx, opts, o.remote, o.timeout)
+                <span class="cov4" title="4">git, openErr := output.OpenGit(ctx, opts, o.remote, o.timeout)
                 if openErr != nil </span>{
                         <span class="cov0" title="0">return openErr
 </span>                }
-                <span class="cov3" title="2">sink = git
+                <span class="cov4" title="4">sink = git
                 publish = manager.RunnableFunc(
                         func(ctx context.Context) error </span>{ <span class="cov0" title="0">return git.Run(ctx, o.interval) }</span>,
                 )
         }
-        <span class="cov7" title="9">if err != nil </span>{
+        <span class="cov8" title="13">if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov7" title="9">defer sink.Close()
+        <span class="cov8" title="13">defer sink.Close()
         if o.migrate </span>{
-                <span class="cov3" title="2">migrator, ok := sink.(interface{ Migrate(context.Context) error })
+                <span class="cov2" title="2">migrator, ok := sink.(interface{ Migrate(context.Context) error })
                 if !ok </span>{
                         <span class="cov0" title="0">return errors.New("destination has no file layout")
 </span>                }
-                <span class="cov3" title="2">return migrator.Migrate(ctx)</span>
+                <span class="cov2" title="2">return migrator.Migrate(ctx)</span>
         }
-        <span class="cov6" title="7">if o.dump || o.dryRun </span>{
-                <span class="cov6" title="6">if err := cluster.Dump(ctx, sink); err != nil </span>{
+        <span class="cov7" title="11">if o.dump || o.dryRun </span>{
+                <span class="cov7" title="10">if err := cluster.Dump(ctx, sink); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov6" title="6">if preview, ok := sink.(interface{ Summary() map[string]int }); o.dryRun &amp;&amp; ok </span>{
-                        <span class="cov5" title="4">slog.Info("preview complete", "changes", preview.Summary())
+                <span class="cov7" title="10">if preview, ok := sink.(interface{ Summary() map[string]int }); o.dryRun &amp;&amp; ok </span>{
+                        <span class="cov4" title="4">slog.Info("preview complete", "changes", preview.Summary())
 </span>                }
-                <span class="cov6" title="6">return nil</span>
+                <span class="cov7" title="10">return nil</span>
         }
         <span class="cov1" title="1">return cluster.Run(ctx, cfg, sink, o.port, publish)</span>
 }
 
 func (o *options) configureLogs() error {
-        <span class="cov8" title="14">var level slog.Level
+        <span class="cov9" title="18">var level slog.Level
         if strings.EqualFold(o.logLevel, "warning") </span>{
                 <span class="cov0" title="0">o.logLevel = "warn"
 </span>        }
-        <span class="cov8" title="14">if err := level.UnmarshalText([]byte(o.logLevel)); err != nil </span>{
+        <span class="cov9" title="18">if err := level.UnmarshalText([]byte(o.logLevel)); err != nil </span>{
                 <span class="cov1" title="1">return err
 </span>        }
-        <span class="cov8" title="13">stream := os.Stderr
+        <span class="cov8" title="17">stream := os.Stderr
         switch o.logOutput </span>{
         case "stdout":
                 <span class="cov0" title="0">stream = os.Stdout</span>
-        case "stderr":<span class="cov8" title="12"></span>
+        case "stderr":<span class="cov8" title="16"></span>
         default:
                 <span class="cov1" title="1">return fmt.Errorf("unknown log output %q", o.logOutput)</span>
         }
-        <span class="cov8" title="12">h := slog.NewJSONHandler(stream, &amp;slog.HandlerOptions{Level: level})
+        <span class="cov8" title="16">h := slog.NewJSONHandler(stream, &amp;slog.HandlerOptions{Level: level})
         slog.SetDefault(slog.New(h))
 </span>        // controller-runtime accepts a logr.Logger and shares the same JSON handler.
-        <span class="cov8" title="12">ctrl.SetLogger(logr.FromSlogHandler(h))
+        <span class="cov8" title="16">ctrl.SetLogger(logr.FromSlogHandler(h))
         return nil</span>
 }
 </pre>
@@ -276,7 +277,7 @@ var version = "dev"
 
 // New returns the command with independent configuration and flags.
 func New() *cobra.Command {
-        <span class="cov5" title="32">o := &amp;options{}
+        <span class="cov5" title="37">o := &amp;options{}
         cmd := &amp;cobra.Command{
                 Use:           "katafygio",
                 Short:         "Archive Kubernetes configuration as it changes",
@@ -284,27 +285,27 @@ func New() *cobra.Command {
                 SilenceErrors: true,
                 SilenceUsage:  true,
                 RunE: func(cmd *cobra.Command, args []string) error </span>{
-                        <span class="cov4" title="21">if err := o.load(cmd.Flags()); err != nil </span>{
+                        <span class="cov4" title="25">if err := o.load(cmd.Flags()); err != nil </span>{
                                 <span class="cov0" title="0">return err
 </span>                        }
-                        <span class="cov4" title="21">return o.run(cmd.Context())</span>
+                        <span class="cov4" title="25">return o.run(cmd.Context())</span>
                 },
         }
-        <span class="cov5" title="32">cmd.AddCommand(&amp;cobra.Command{
+        <span class="cov5" title="37">cmd.AddCommand(&amp;cobra.Command{
                 Use: "version", Short: "Print the version", Args: cobra.NoArgs,
                 RunE: func(c *cobra.Command, _ []string) error </span>{
                         <span class="cov1" title="1">_, err := fmt.Fprintln(c.OutOrStdout(), "katafygio version", version)
                         return err
 </span>                },
         })
-        <span class="cov5" title="32">f := cmd.Flags()
+        <span class="cov5" title="37">f := cmd.Flags()
         f.SetNormalizeFunc(func(_ *pflag.FlagSet, s string) pflag.NormalizedName </span>{
-                <span class="cov10" title="1390">if s == "kube-config" </span>{
-                        <span class="cov2" title="4">s = "kubeconfig"
+                <span class="cov10" title="1643">if s == "kube-config" </span>{
+                        <span class="cov3" title="7">s = "kubeconfig"
 </span>                }
-                <span class="cov10" title="1390">return pflag.NormalizedName(s)</span>
+                <span class="cov10" title="1643">return pflag.NormalizedName(s)</span>
         })
-        <span class="cov5" title="32">f.StringVarP(&amp;o.config, "config", "c", "", "YAML configuration file")
+        <span class="cov5" title="37">f.StringVarP(&amp;o.config, "config", "c", "", "YAML configuration file")
         f.StringVarP(&amp;o.kubeconfig, "kubeconfig", "k", "",
                 "Kubernetes configuration path (alias --kube-config)")
         f.StringVarP(&amp;o.kubeContext, "context", "q", "", "Kubernetes configuration context")
@@ -352,14 +353,14 @@ func New() *cobra.Command {
 }
 
 func (o *options) load(flags *pflag.FlagSet) error {
-        <span class="cov5" title="30">path := o.config
+        <span class="cov5" title="35">path := o.config
         if path == "" </span>{
-                <span class="cov3" title="9">path = os.Getenv("KF_CONFIG")
+                <span class="cov3" title="10">path = os.Getenv("KF_CONFIG")
 </span>        }
-        <span class="cov5" title="30">var values map[string]any
+        <span class="cov5" title="35">var values map[string]any
         var paths []string
         if path != "" </span>{
-                <span class="cov5" title="30">paths = []string{path}
+                <span class="cov5" title="35">paths = []string{path}
 </span>        } else {
                 <span class="cov0" title="0">paths = []string{"/etc/katafygio/katafygio.yaml"}
                 if home, err := os.UserHomeDir(); err == nil </span>{
@@ -367,36 +368,42 @@ func (o *options) load(flags *pflag.FlagSet) error {
 </span>                }
                 <span class="cov0" title="0">paths = append(paths, "katafygio.yaml")</span>
         }
-        <span class="cov5" title="30">for _, p := range paths </span>{
-                <span class="cov5" title="30">data, err := os.ReadFile(p)
+        <span class="cov5" title="35">for _, p := range paths </span>{
+                <span class="cov5" title="35">data, err := os.ReadFile(p)
                 if errors.Is(err, fs.ErrNotExist) &amp;&amp; path == "" </span>{
                         <span class="cov0" title="0">continue</span>
                 }
-                <span class="cov5" title="30">if err != nil </span>{
+                <span class="cov5" title="35">if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov5" title="30">if err = yaml.UnmarshalStrict(data, &amp;values); err != nil </span>{
+                <span class="cov5" title="35">if err = yaml.UnmarshalStrict(data, &amp;values); err != nil </span>{
                         <span class="cov1" title="1">return fmt.Errorf("invalid configuration %s: %w", p, err)
 </span>                }
-                <span class="cov5" title="29">break</span>
+                <span class="cov5" title="34">break</span>
         }
-        <span class="cov5" title="29">for name := range values </span>{
-                <span class="cov3" title="11">if flags.Lookup(name) == nil || name == "config" </span>{
+        <span class="cov5" title="34">settings := make(map[string]any, len(values))
+        for name, value := range values </span>{
+                <span class="cov4" title="15">flag := flags.Lookup(name)
+                if flag == nil || name == "config" </span>{
                         <span class="cov1" title="1">return fmt.Errorf("unknown configuration setting %q", name)
 </span>                }
+                <span class="cov4" title="14">if _, exists := settings[flag.Name]; exists </span>{
+                        <span class="cov1" title="1">return fmt.Errorf("duplicate configuration setting %q", flag.Name)
+</span>                }
+                <span class="cov4" title="13">settings[flag.Name] = value</span>
         }
-        <span class="cov5" title="28">var loadErr error
+        <span class="cov5" title="32">var loadErr error
         ownerSet := flags.Changed("exclude-having-owner-ref")
         flags.VisitAll(func(f *pflag.Flag) </span>{
-                <span class="cov9" title="805">if f.Changed || loadErr != nil </span>{
-                        <span class="cov6" title="93">return
+                <span class="cov9" title="921">if f.Changed || loadErr != nil </span>{
+                        <span class="cov6" title="113">return
 </span>                }
-                <span class="cov9" title="712">key := "KF_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+                <span class="cov9" title="808">key := "KF_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
                 raw, fromEnv := os.LookupEnv(key)
                 if f.Name == "kubeconfig" &amp;&amp; !fromEnv </span>{
-                        <span class="cov4" title="16">raw, fromEnv = os.LookupEnv("KF_KUBE_CONFIG")
+                        <span class="cov4" title="18">raw, fromEnv = os.LookupEnv("KF_KUBE_CONFIG")
 </span>                }
-                <span class="cov9" title="712">value, fromFile := values[f.Name]
+                <span class="cov9" title="808">value, fromFile := settings[f.Name]
                 switch </span>{
                 case fromEnv:
                         <span class="cov3" title="8">if list, isSlice := f.Value.(pflag.SliceValue); isSlice </span>{
@@ -411,22 +418,22 @@ func (o *options) load(flags *pflag.FlagSet) error {
                                 <span class="cov0" title="0">loadErr = fmt.Errorf("invalid environment setting %s", key)
 </span>                        }
                 case fromFile:
-                        <span class="cov3" title="8">if loadErr = setValue(f, value); loadErr != nil </span>{
+                        <span class="cov3" title="10">if loadErr = setValue(f, value); loadErr != nil </span>{
                                 <span class="cov2" title="3">loadErr = fmt.Errorf("invalid setting %s", f.Name)
 </span>                        }
                 default:
-                        <span class="cov9" title="696">return</span>
+                        <span class="cov9" title="790">return</span>
                 }
-                <span class="cov4" title="16">ownerSet = ownerSet || f.Name == "exclude-having-owner-ref"</span>
+                <span class="cov4" title="18">ownerSet = ownerSet || f.Name == "exclude-having-owner-ref"</span>
         })
-        <span class="cov5" title="28">if o.Profile == "legacy" &amp;&amp; !ownerSet </span>{
+        <span class="cov5" title="32">if o.Profile == "legacy" &amp;&amp; !ownerSet </span>{
                 <span class="cov1" title="1">o.IgnoreOwned = false
 </span>        }
-        <span class="cov5" title="28">return loadErr</span>
+        <span class="cov5" title="32">return loadErr</span>
 }
 
 func setValue(f *pflag.Flag, value any) error {
-        <span class="cov3" title="8">if s, ok := f.Value.(pflag.SliceValue); ok </span>{
+        <span class="cov3" title="10">if s, ok := f.Value.(pflag.SliceValue); ok </span>{
                 <span class="cov3" title="6">var vals []string
                 switch v := value.(type) </span>{
                 case []any:
@@ -450,7 +457,7 @@ func setValue(f *pflag.Flag, value any) error {
                 }
                 <span class="cov2" title="4">return s.Replace(vals)</span>
         }
-        <span class="cov1" title="2">return f.Value.Set(fmt.Sprint(value))</span>
+        <span class="cov2" title="4">return f.Value.Set(fmt.Sprint(value))</span>
 }
 </pre>
 		
@@ -521,10 +528,10 @@ type Policy struct {
 
 // NewPolicy compiles the filters shared by watch and dump modes.
 func NewPolicy(r Rules) (*Policy, error) {
-        <span class="cov4" title="44">if r.Profile != "quiet" &amp;&amp; r.Profile != "legacy" </span>{
+        <span class="cov4" title="48">if r.Profile != "quiet" &amp;&amp; r.Profile != "legacy" </span>{
                 <span class="cov1" title="1">return nil, fmt.Errorf("unknown archive profile %q", r.Profile)
 </span>        }
-        <span class="cov4" title="43">p := &amp;Policy{Rules: r, names: map[string]bool{}}
+        <span class="cov4" title="47">p := &amp;Policy{Rules: r, names: map[string]bool{}}
         for _, expr := range r.ExcludeNamespaces </span>{
                 <span class="cov1" title="2">re, err := regexp.Compile(expr)
                 if err != nil </span>{
@@ -532,30 +539,30 @@ func NewPolicy(r Rules) (*Policy, error) {
 </span>                }
                 <span class="cov1" title="1">p.namespaces = append(p.namespaces, re)</span>
         }
-        <span class="cov4" title="42">for _, name := range r.ExcludeObjects </span>{
+        <span class="cov4" title="46">for _, name := range r.ExcludeObjects </span>{
                 <span class="cov2" title="4">kind, path, ok := strings.Cut(name, ":")
                 if !ok || kind == "" || path == "" </span>{
                         <span class="cov0" title="0">return nil, fmt.Errorf("invalid kind:path exclusion %q", name)
 </span>                }
                 <span class="cov2" title="4">p.names[strings.ToLower(kind)+":"+path] = true</span>
         }
-        <span class="cov4" title="42">return p, nil</span>
+        <span class="cov4" title="46">return p, nil</span>
 }
 
 // Scope identifies the selection independently of filter order or spelling of kind names.
 func (p *Policy) Scope(namespace, selector string) string {
-        <span class="cov3" title="13">sorted := func(values []string, fold bool) []string </span>{
-                <span class="cov4" title="65">out := make([]string, len(values))
+        <span class="cov3" title="17">sorted := func(values []string, fold bool) []string </span>{
+                <span class="cov4" title="85">out := make([]string, len(values))
                 for i, value := range values </span>{
-                        <span class="cov5" title="179">if fold </span>{
+                        <span class="cov5" title="231">if fold </span>{
                                 <span class="cov2" title="10">value = strings.ToLower(value)
 </span>                        }
-                        <span class="cov5" title="179">out[i] = value</span>
+                        <span class="cov5" title="231">out[i] = value</span>
                 }
-                <span class="cov4" title="65">slices.Sort(out)
+                <span class="cov4" title="85">slices.Sort(out)
                 return slices.Compact(out)</span>
         }
-        <span class="cov3" title="13">rules := p.Rules
+        <span class="cov3" title="17">rules := p.Rules
         rules.IncludeKinds = sorted(rules.IncludeKinds, true)
         rules.ExcludeKinds = sorted(rules.ExcludeKinds, true)
         rules.OnlyKinds = sorted(rules.OnlyKinds, true)
@@ -563,9 +570,9 @@ func (p *Policy) Scope(namespace, selector string) string {
         rules.ExcludeNamespaces = sorted(rules.ExcludeNamespaces, false)
         var defaults []string
         if rules.Profile == "quiet" </span>{
-                <span class="cov3" title="13">defaults = sorted(quietKinds, false)
+                <span class="cov3" title="17">defaults = sorted(quietKinds, false)
 </span>        }
-        <span class="cov3" title="13">scope, _ := json.Marshal(struct {
+        <span class="cov3" title="17">scope, _ := json.Marshal(struct {
                 Rules
                 Namespace, Selector string
                 Defaults            []string
@@ -575,7 +582,7 @@ func (p *Policy) Scope(namespace, selector string) string {
 
 // Watch reports whether to list and watch a discovered resource.
 func (p *Policy) Watch(gr schema.GroupResource, ar metav1.APIResource) bool {
-        <span class="cov8" title="8129">aliases := []string{gr.String(), ar.Name, ar.Kind, ar.SingularName}
+        <span class="cov8" title="8137">aliases := []string{gr.String(), ar.Name, ar.Kind, ar.SingularName}
         aliases = append(aliases, ar.ShortNames...)
         matches := func(rule string) bool </span>{
                 <span class="cov8" title="8089">return slices.ContainsFunc(
@@ -583,19 +590,19 @@ func (p *Policy) Watch(gr schema.GroupResource, ar metav1.APIResource) bool {
                         func(s string) bool </span>{ <span class="cov10" title="35509">return strings.EqualFold(s, rule) }</span>,
                 )
         }
-        <span class="cov8" title="8129">if len(p.OnlyKinds) &gt; 0 &amp;&amp; !slices.ContainsFunc(p.OnlyKinds, matches) </span>{
+        <span class="cov8" title="8137">if len(p.OnlyKinds) &gt; 0 &amp;&amp; !slices.ContainsFunc(p.OnlyKinds, matches) </span>{
                 <span class="cov8" title="7812">return false
 </span>        }
-        <span class="cov5" title="317">if gr.Group == "" &amp;&amp; gr.Resource == "secrets" &amp;&amp; !p.IncludeSecrets </span>{
+        <span class="cov5" title="325">if gr.Group == "" &amp;&amp; gr.Resource == "secrets" &amp;&amp; !p.IncludeSecrets </span>{
                 <span class="cov1" title="1">return false
 </span>        }
-        <span class="cov5" title="316">if slices.ContainsFunc(p.ExcludeKinds, matches) </span>{
+        <span class="cov5" title="324">if slices.ContainsFunc(p.ExcludeKinds, matches) </span>{
                 <span class="cov3" title="13">return false
 </span>        }
-        <span class="cov5" title="303">if p.Profile == "legacy" || slices.ContainsFunc(p.IncludeKinds, matches) </span>{
+        <span class="cov5" title="311">if p.Profile == "legacy" || slices.ContainsFunc(p.IncludeKinds, matches) </span>{
                 <span class="cov3" title="14">return true
 </span>        }
-        <span class="cov5" title="289">return !slices.Contains(quietKinds, gr.String())</span>
+        <span class="cov5" title="297">return !slices.Contains(quietKinds, gr.String())</span>
 }
 
 // Match fully qualified resources so a CRD with the same plural remains eligible.
@@ -609,42 +616,42 @@ var quietKinds = []string{
 }
 
 // DefaultExclusions returns the resource names omitted by the quiet profile.
-func DefaultExclusions() []string { <span class="cov4" title="33">return slices.Clone(quietKinds) }</span>
+func DefaultExclusions() []string { <span class="cov4" title="38">return slices.Clone(quietKinds) }</span>
 
 // HasOwner reports whether an object belongs to another Kubernetes object.
 func HasOwner(obj *unstructured.Unstructured) bool {
-        <span class="cov5" title="263">refs, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "metadata", "ownerReferences")
+        <span class="cov5" title="267">refs, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "metadata", "ownerReferences")
         owners, _ := refs.([]any)
         return len(owners) &gt; 0
 </span>}
 
 // SkipReason explains why an object is excluded. An empty reason means it is included.
 func (p *Policy) SkipReason(k Key, obj *unstructured.Unstructured) string {
-        <span class="cov5" title="278">if p.ExcludeHelmReleases &amp;&amp; k.Group == "" &amp;&amp; k.Resource == "configmaps" &amp;&amp;
+        <span class="cov5" title="282">if p.ExcludeHelmReleases &amp;&amp; k.Group == "" &amp;&amp; k.Resource == "configmaps" &amp;&amp;
                 strings.HasPrefix(k.Name, "sh.helm.release.v1.") </span>{
                 <span class="cov1" title="1">owner, _, _ := unstructured.NestedString(obj.Object, "metadata", "labels", "owner")
                 if owner == "helm" </span>{
                         <span class="cov1" title="1">return "Helm release"
 </span>                }
         }
-        <span class="cov5" title="277">if p.IgnoreOwned &amp;&amp; HasOwner(obj) </span>{
+        <span class="cov5" title="281">if p.IgnoreOwned &amp;&amp; HasOwner(obj) </span>{
                 <span class="cov2" title="5">return "ownerReference"
 </span>        }
-        <span class="cov5" title="272">if len(p.names) &gt; 0 </span>{
+        <span class="cov5" title="276">if len(p.names) &gt; 0 </span>{
                 <span class="cov0" title="0">name := strings.Join(lo.Compact([]string{k.Namespace, k.Name}), "/")
                 if p.names[strings.ToLower(obj.GetKind())+":"+name] ||
                         p.names[k.GroupResource.String()+":"+name] </span>{
                         <span class="cov0" title="0">return "excluded object"
 </span>                }
         }
-        <span class="cov5" title="272">if k.Namespace != "" </span>{
-                <span class="cov4" title="52">for _, re := range p.namespaces </span>{
+        <span class="cov5" title="276">if k.Namespace != "" </span>{
+                <span class="cov4" title="56">for _, re := range p.namespaces </span>{
                         <span class="cov0" title="0">if re.MatchString(k.Namespace) </span>{
                                 <span class="cov0" title="0">return "excluded namespace"
 </span>                        }
                 }
         }
-        <span class="cov5" title="272">return ""</span>
+        <span class="cov5" title="276">return ""</span>
 }
 
 // Includes reports whether a discovered object belongs in the archive.
@@ -661,7 +668,7 @@ func (p *Policy) Changed(k Key, old, next *unstructured.Unstructured) bool {
         <span class="cov5" title="122">if !equalFields(
                 old.Object,
                 next.Object,
-                func(k string) bool </span>{ <span class="cov6" title="832">return k == "status" || k == "metadata" }</span>,
+                func(k string) bool </span>{ <span class="cov6" title="836">return k == "status" || k == "metadata" }</span>,
         ) {
                 <span class="cov2" title="6">return true
 </span>        }
@@ -678,7 +685,7 @@ func (p *Policy) Changed(k Key, old, next *unstructured.Unstructured) bool {
 }
 
 func objectMap(v any) map[string]any {
-        <span class="cov6" title="503">m, _ := v.(map[string]any)
+        <span class="cov6" title="507">m, _ := v.(map[string]any)
         return m
 </span>}
 
@@ -687,14 +694,14 @@ func objectMap(v any) map[string]any {
 func equalFields(a, b map[string]any, skip func(string) bool) bool {
         <span class="cov6" title="466">n := 0
         for k, v := range a </span>{
-                <span class="cov6" title="712">if skip != nil &amp;&amp; skip(k) </span>{
+                <span class="cov6" title="716">if skip != nil &amp;&amp; skip(k) </span>{
                         <span class="cov5" title="225">continue</span>
                 }
-                <span class="cov6" title="487">other, ok := b[k]
+                <span class="cov6" title="491">other, ok := b[k]
                 if !ok || !equalValue(v, other) </span>{
                         <span class="cov3" title="12">return false
 </span>                }
-                <span class="cov6" title="475">n++</span>
+                <span class="cov6" title="479">n++</span>
         }
         <span class="cov6" title="454">if skip == nil </span>{
                 <span class="cov5" title="107">return n == len(b)
@@ -708,7 +715,7 @@ func equalFields(a, b map[string]any, skip func(string) bool) bool {
 }
 
 func equalValue(a, b any) bool {
-        <span class="cov6" title="487">switch v := a.(type) </span>{
+        <span class="cov6" title="491">switch v := a.(type) </span>{
         case map[string]any:
                 <span class="cov5" title="113">w, ok := b.(map[string]any)
                 return ok &amp;&amp; equalFields(v, w, nil)</span>
@@ -716,18 +723,18 @@ func equalValue(a, b any) bool {
                 <span class="cov0" title="0">w, ok := b.([]any)
                 return ok &amp;&amp; slices.EqualFunc(v, w, equalValue)</span>
         default:
-                <span class="cov6" title="374">return a == b</span>
+                <span class="cov6" title="378">return a == b</span>
         }
 }
 
 func volatile(key string) bool {
-        <span class="cov6" title="577">switch key </span>{
+        <span class="cov6" title="585">switch key </span>{
         case "selfLink", "uid", "resourceVersion", "generation", "managedFields",
                 "creationTimestamp", "deletionTimestamp",
                 "deletionGracePeriodSeconds", "clusterName":
                 <span class="cov5" title="247">return true</span>
         }
-        <span class="cov5" title="330">return false</span>
+        <span class="cov6" title="338">return false</span>
 }
 
 func ignoredAnnotation(obj *unstructured.Unstructured) func(string) bool {
@@ -760,11 +767,11 @@ func coreKind(obj *unstructured.Unstructured, kinds ...string) bool {
 
 // Project returns a stable, read-only view of the declarative fields.
 func Project(obj *unstructured.Unstructured) Document {
-        <span class="cov4" title="40">doc := maps.Clone(obj.Object)
+        <span class="cov4" title="44">doc := maps.Clone(obj.Object)
         delete(doc, "status")
         md := maps.Clone(objectMap(doc["metadata"]))
-        maps.DeleteFunc(md, func(k string, _ any) bool </span>{ <span class="cov5" title="127">return volatile(k) }</span>)
-        <span class="cov4" title="40">if annotations, ok := md["annotations"].(map[string]any); ok </span>{
+        maps.DeleteFunc(md, func(k string, _ any) bool </span>{ <span class="cov5" title="135">return volatile(k) }</span>)
+        <span class="cov4" title="44">if annotations, ok := md["annotations"].(map[string]any); ok </span>{
                 <span class="cov3" title="11">a := maps.Clone(annotations)
                 ignore := ignoredAnnotation(obj)
                 maps.DeleteFunc(a, func(k string, _ any) bool </span>{ <span class="cov3" title="11">return ignore(k) }</span>)
@@ -774,7 +781,7 @@ func Project(obj *unstructured.Unstructured) Document {
                         <span class="cov2" title="4">md["annotations"] = a
 </span>                }
         }
-        <span class="cov4" title="40">doc["metadata"] = md
+        <span class="cov4" title="44">doc["metadata"] = md
         return doc</span>
 }
 </pre>
@@ -882,15 +889,15 @@ type Cluster struct {
 
 // New creates clients for discovery, watch registration and one-time snapshots.
 func New(cfg *rest.Config, p *archive.Policy, namespace, selector string) (*Cluster, error) {
-        <span class="cov3" title="17">d, err := discovery.NewDiscoveryClientForConfig(cfg)
+        <span class="cov4" title="21">d, err := discovery.NewDiscoveryClientForConfig(cfg)
         if err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov3" title="17">client, err := dynamic.NewForConfig(cfg)
+        <span class="cov4" title="21">client, err := dynamic.NewForConfig(cfg)
         if err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov3" title="17">return &amp;Cluster{
+        <span class="cov4" title="21">return &amp;Cluster{
                 discovery:    d,
                 dynamic:      client,
                 Policy:       p,
@@ -912,7 +919,7 @@ func (r resource) object() *unstructured.Unstructured {
 </span>}
 
 func (r resource) key(obj *unstructured.Unstructured) archive.Key {
-        <span class="cov3" title="20">return archive.Key{
+        <span class="cov4" title="24">return archive.Key{
                 GroupResource: r.GroupResource(),
                 Namespace:     obj.GetNamespace(),
                 Name:          obj.GetName(),
@@ -925,7 +932,7 @@ type catalog struct {
 }
 
 func (c *Cluster) resources(ctx context.Context) (catalog, error) {
-        <span class="cov5" title="131">ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+        <span class="cov5" title="135">ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
         defer cancel()
         groups, err := c.discovery.ServerPreferredResourcesWithContext(ctx)
         failed, _ := discovery.GroupDiscoveryFailedErrorGroups(err)
@@ -933,108 +940,116 @@ func (c *Cluster) resources(ctx context.Context) (catalog, error) {
         for gv := range failed </span>{
                 <span class="cov0" title="0">unavailable[gv.Group] = true
 </span>        }
-        <span class="cov5" title="131">types := catalog{selected: map[schema.GroupResource]resource{}}
+        <span class="cov5" title="135">types := catalog{selected: map[schema.GroupResource]resource{}}
         for _, group := range groups </span>{
-                <span class="cov8" title="3106">gv, e := schema.ParseGroupVersion(group.GroupVersion)
+                <span class="cov8" title="3110">gv, e := schema.ParseGroupVersion(group.GroupVersion)
                 if e != nil </span>{
                         <span class="cov0" title="0">return types, e
 </span>                }
-                <span class="cov8" title="3106">if unavailable[gv.Group] </span>{
+                <span class="cov8" title="3110">if unavailable[gv.Group] </span>{
                         <span class="cov0" title="0">continue</span>
                 }
-                <span class="cov8" title="3106">for _, ar := range group.APIResources </span>{
-                        <span class="cov10" title="9062">if strings.Contains(ar.Name, "/") ||
+                <span class="cov8" title="3110">for _, ar := range group.APIResources </span>{
+                        <span class="cov10" title="9070">if strings.Contains(ar.Name, "/") ||
                                 (!ar.Namespaced &amp;&amp; c.Namespace != "") ||
                                 !slices.Contains(ar.Verbs, "list") ||
                                 !slices.Contains(ar.Verbs, "watch") </span>{
                                 <span class="cov7" title="992">continue</span>
                         }
-                        <span class="cov9" title="8070">r := resource{gv.WithResource(ar.Name), ar.Kind}
+                        <span class="cov9" title="8078">r := resource{gv.WithResource(ar.Name), ar.Kind}
                         if c.Policy.Watch(r.GroupResource(), ar) </span>{
-                                <span class="cov6" title="252">types.selected[r.GroupResource()] = r
+                                <span class="cov6" title="256">types.selected[r.GroupResource()] = r
 </span>                        } else {
-                                <span class="cov9" title="7818">types.excluded = append(types.excluded, r.GroupResource())
+                                <span class="cov9" title="7822">types.excluded = append(types.excluded, r.GroupResource())
 </span>                        }
                 }
         }
-        <span class="cov5" title="131">return types, err</span>
+        <span class="cov5" title="135">return types, err</span>
 }
 
 // An explicit exclusion may retire managed data without listing that type.
 // A type absent from discovery is never an exclusion or evidence of deletion.
 func (c *Cluster) pruneExcluded(ctx context.Context, types catalog, sink archive.Sink) error {
-        <span class="cov5" title="131">for _, gr := range types.excluded </span>{
-                <span class="cov9" title="7818">if c.Preview </span>{
+        <span class="cov5" title="135">for _, gr := range types.excluded </span>{
+                <span class="cov9" title="7822">if c.Preview </span>{
                         <span class="cov2" title="4">slog.Info("resource excluded by policy", "resource", gr.String())
 </span>                }
-                <span class="cov9" title="7818">keys, err := sink.Owned(ctx, gr)
+                <span class="cov9" title="7822">keys, err := sink.Owned(ctx, gr)
                 if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov9" title="7818">for _, k := range keys </span>{
+                <span class="cov9" title="7822">for _, k := range keys </span>{
                         <span class="cov0" title="0">if err := sink.Delete(ctx, k); err != nil </span>{
                                 <span class="cov0" title="0">return err
 </span>                        }
                 }
         }
-        <span class="cov5" title="131">return nil</span>
+        <span class="cov5" title="135">return nil</span>
 }
 
-// Identity reads a Kubernetes UID that binds storage to the observed source.
-func (c *Cluster) Identity(ctx context.Context) (string, error) {
-        <span class="cov3" title="13">ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+// Identity returns the primary source UID and, when readable, a second UID for the same namespace.
+func (c *Cluster) Identity(ctx context.Context) (string, string, error) {
+        <span class="cov3" title="17">ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
         defer cancel()
-        ns := lo.CoalesceOrEmpty(c.Namespace, "kube-system")
-        core := schema.GroupVersion{Version: "v1"}
+        uid := func(client dynamic.ResourceInterface, name string) (string, error) </span>{
+                <span class="cov4" title="31">obj, err := client.Get(ctx, name, metav1.GetOptions{})
+                if err != nil </span>{
+                        <span class="cov3" title="15">return "", fmt.Errorf("read source identity: %w", err)
+</span>                }
+                <span class="cov3" title="16">if obj.GetUID() == "" </span>{
+                        <span class="cov0" title="0">return "", errors.New("source identity has no UID")
+</span>                }
+                <span class="cov3" title="16">return string(obj.GetUID()), nil</span>
+        }
+        <span class="cov3" title="17">core := schema.GroupVersion{Version: "v1"}
         namespaces := c.dynamic.Resource(core.WithResource("namespaces"))
-        obj, err := namespaces.Get(ctx, ns, metav1.GetOptions{})
-        if apierrors.IsForbidden(err) &amp;&amp; c.Namespace != "" </span>{
-                <span class="cov3" title="9">configMaps := c.dynamic.Resource(core.WithResource("configmaps")).Namespace(ns)
-                obj, err = configMaps.Get(ctx, "kube-root-ca.crt", metav1.GetOptions{})
+        ns, err := uid(namespaces, lo.CoalesceOrEmpty(c.Namespace, "kube-system"))
+        if c.Namespace == "" || (err != nil &amp;&amp; !apierrors.IsForbidden(err)) </span>{
+                <span class="cov2" title="3">return ns, "", err
 </span>        }
-        <span class="cov3" title="13">if err != nil </span>{
-                <span class="cov2" title="3">return "", fmt.Errorf("read source identity: %w", err)
+        <span class="cov3" title="14">configMaps := c.dynamic.Resource(core.WithResource("configmaps")).Namespace(c.Namespace)
+        ca, caErr := uid(configMaps, "kube-root-ca.crt")
+        if ns == "" </span>{
+                <span class="cov2" title="7">return ca, "", caErr
 </span>        }
-        <span class="cov3" title="10">if obj.GetUID() == "" </span>{
-                <span class="cov0" title="0">return "", errors.New("source identity has no UID")
-</span>        }
-        <span class="cov3" title="10">return string(obj.GetUID()), nil</span>
+        // The namespace already proves the source if its ConfigMap is unavailable.
+        <span class="cov2" title="7">return ns, ca, nil</span>
 }
 
 // Dump prunes only after observing every page of the selected resource successfully.
 func (c *Cluster) Dump(ctx context.Context, sink archive.Sink) error {
-        <span class="cov2" title="7">resources, err := c.resources(ctx)
+        <span class="cov3" title="11">resources, err := c.resources(ctx)
         errs := []error{err}
         if err == nil </span>{
-                <span class="cov2" title="7">errs = append(errs, c.pruneExcluded(ctx, resources, sink))
+                <span class="cov3" title="11">errs = append(errs, c.pruneExcluded(ctx, resources, sink))
 </span>        }
-        <span class="cov2" title="7">for _, r := range resources.selected </span>{
-                <span class="cov3" title="8">if ctx.Err() != nil </span>{
+        <span class="cov3" title="11">for _, r := range resources.selected </span>{
+                <span class="cov3" title="12">if ctx.Err() != nil </span>{
                         <span class="cov0" title="0">return ctx.Err()
 </span>                }
-                <span class="cov3" title="8">if e := c.dumpResource(ctx, r, sink); e != nil </span>{
+                <span class="cov3" title="12">if e := c.dumpResource(ctx, r, sink); e != nil </span>{
                         <span class="cov0" title="0">errs = append(errs, fmt.Errorf("%s: %w", r.GroupResource(), e))
 </span>                }
         }
-        <span class="cov2" title="7">if err := errors.Join(errs...); err != nil </span>{
+        <span class="cov3" title="11">if err := errors.Join(errs...); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov2" title="7">if dest, ok := sink.(interface{ Flush(context.Context) error }); ok </span>{
-                <span class="cov1" title="2">return dest.Flush(ctx)
+        <span class="cov3" title="11">if dest, ok := sink.(interface{ Flush(context.Context) error }); ok </span>{
+                <span class="cov2" title="4">return dest.Flush(ctx)
 </span>        }
-        <span class="cov2" title="5">return nil</span>
+        <span class="cov2" title="7">return nil</span>
 }
 
 func (c *Cluster) dumpResource(ctx context.Context, r resource, sink archive.Sink) error {
-        <span class="cov3" title="11">owned, err := sink.Owned(ctx, r.GroupResource())
+        <span class="cov3" title="15">owned, err := sink.Owned(ctx, r.GroupResource())
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov3" title="11">missing := lo.SliceToMap(owned, func(k archive.Key) (archive.Key, bool) </span>{ <span class="cov2" title="5">return k, true }</span>)
-        <span class="cov3" title="11">counts := map[string]int{}
+        <span class="cov3" title="15">missing := lo.SliceToMap(owned, func(k archive.Key) (archive.Key, bool) </span>{ <span class="cov3" title="9">return k, true }</span>)
+        <span class="cov3" title="15">counts := map[string]int{}
         opts := metav1.ListOptions{Limit: 500, LabelSelector: c.Selector}
         for </span>{
-                <span class="cov3" title="14">pageCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+                <span class="cov3" title="18">pageCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
                 page, err := c.dynamic.Resource(r.GroupVersionResource).
                         Namespace(c.Namespace).
                         List(pageCtx, opts)
@@ -1042,8 +1057,8 @@ func (c *Cluster) dumpResource(ctx context.Context, r resource, sink archive.Sin
                 if err != nil </span>{
                         <span class="cov1" title="2">return err
 </span>                }
-                <span class="cov3" title="12">for i := range page.Items </span>{
-                        <span class="cov2" title="7">obj := &amp;page.Items[i]
+                <span class="cov3" title="16">for i := range page.Items </span>{
+                        <span class="cov3" title="11">obj := &amp;page.Items[i]
                         key := r.key(obj)
                         if reason := c.Policy.SkipReason(key, obj); reason != "" </span>{
                                 <span class="cov0" title="0">if c.Preview </span>{
@@ -1051,28 +1066,28 @@ func (c *Cluster) dumpResource(ctx context.Context, r resource, sink archive.Sin
 </span>                                }
                                 <span class="cov0" title="0">continue</span>
                         }
-                        <span class="cov2" title="7">if err = sink.Upsert(ctx, key, archive.Project(obj)); err != nil </span>{
+                        <span class="cov3" title="11">if err = sink.Upsert(ctx, key, archive.Project(obj)); err != nil </span>{
                                 <span class="cov0" title="0">return err
 </span>                        }
-                        <span class="cov2" title="7">if c.Preview </span>{
+                        <span class="cov3" title="11">if c.Preview </span>{
                                 <span class="cov2" title="4">counts["included"]++
 </span>                        }
-                        <span class="cov2" title="7">delete(missing, key)</span>
+                        <span class="cov3" title="11">delete(missing, key)</span>
                 }
-                <span class="cov3" title="12">opts.Continue = page.GetContinue()
+                <span class="cov3" title="16">opts.Continue = page.GetContinue()
                 if opts.Continue == "" </span>{
-                        <span class="cov3" title="9">break</span>
+                        <span class="cov3" title="13">break</span>
                 }
         }
-        <span class="cov3" title="9">if c.Preview </span>{
+        <span class="cov3" title="13">if c.Preview </span>{
                 <span class="cov2" title="4">slog.Info("selection", "resource", r.GroupResource().String(), "objects", counts)
 </span>        }
-        <span class="cov3" title="9">for key := range missing </span>{
+        <span class="cov3" title="13">for key := range missing </span>{
                 <span class="cov1" title="1">if err := sink.Delete(ctx, key); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
         }
-        <span class="cov3" title="9">return nil</span>
+        <span class="cov3" title="13">return nil</span>
 }
 </pre>
 		
@@ -1469,14 +1484,23 @@ const binding = stateDir + "/source.json"
 
 // Options identifies an archive and the source and selection it belongs to.
 type Options struct {
-        Directory, Source, Scope   string
-        DryRun, Adopt, AcceptScope bool
+        Directory, Source, AlternateUID, Scope string
+        DryRun, Adopt, AcceptScope             bool
 }
 
 type claim struct {
         Key  archive.Key
         Path string
 }
+
+type sourceBinding struct {
+        Source, Scope string
+        AlternateUID  string `json:",omitempty"`
+}
+
+func (b sourceBinding) matches(uid string) bool {
+        <span class="cov4" title="33">return b.Source != "" &amp;&amp; uid != "" &amp;&amp; (uid == b.Source || uid == b.AlternateUID)
+</span>}
 
 // Files stores YAML manifests with a durable claim for each managed path.
 type Files struct {
@@ -1492,80 +1516,85 @@ type Files struct {
 
 // Open verifies the archive binding and acquires its writer lock for mutable operations.
 func Open(o Options) (*Files, error) {
-        <span class="cov4" title="39">return openFiles(o, false)
+        <span class="cov4" title="41">return openFiles(o, false)
 </span>}
 
 func openFiles(o Options, track bool) (*Files, error) {
-        <span class="cov5" title="58">f := &amp;Files{
+        <span class="cov5" title="63">f := &amp;Files{
                 Options: o,
                 claims:  map[schema.GroupResource]map[archive.Key]string{},
                 paths:   map[string]archive.Key{},
                 preview: map[string]int{},
 </span>        }
-        <span class="cov5" title="58">if track </span>{
-                <span class="cov4" title="19">f.dirty = map[string]bool{}
+        <span class="cov5" title="63">if track </span>{
+                <span class="cov4" title="22">f.dirty = map[string]bool{}
 </span>        }
-        <span class="cov5" title="58">if !o.DryRun </span>{
-                <span class="cov5" title="52">if err := os.MkdirAll(o.Directory, 0700); err != nil </span>{
+        <span class="cov5" title="63">if !o.DryRun </span>{
+                <span class="cov5" title="57">if err := os.MkdirAll(o.Directory, 0700); err != nil </span>{
                         <span class="cov0" title="0">return nil, err
 </span>                }
         }
-        <span class="cov5" title="58">var err error
+        <span class="cov5" title="63">var err error
         f.root, err = os.OpenRoot(o.Directory)
         if o.DryRun &amp;&amp; errors.Is(err, fs.ErrNotExist) </span>{
                 <span class="cov1" title="2">return f, nil
 </span>        }
-        <span class="cov5" title="56">if err != nil </span>{
+        <span class="cov5" title="61">if err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov5" title="56">if err = f.load(); err != nil </span>{
+        <span class="cov5" title="61">if err = f.load(); err != nil </span>{
                 <span class="cov3" title="8">f.Close()
                 return nil, err
 </span>        }
-        <span class="cov5" title="48">return f, nil</span>
+        <span class="cov5" title="53">return f, nil</span>
 }
 
 // Close releases the writer lock and the directory handle.
 func (f *Files) Close() {
-        <span class="cov5" title="58">if f.lock != nil </span>{
-                <span class="cov5" title="52">_ = f.lock.Close()
+        <span class="cov5" title="63">if f.lock != nil </span>{
+                <span class="cov5" title="57">_ = f.lock.Close()
 </span>        }
-        <span class="cov5" title="58">if f.root != nil </span>{
-                <span class="cov5" title="56">_ = f.root.Close()
+        <span class="cov5" title="63">if f.root != nil </span>{
+                <span class="cov5" title="61">_ = f.root.Close()
 </span>        }
 }
 
 func (f *Files) load() error {
-        <span class="cov5" title="56">if err := f.checkPath(stateDir + "/writer.lock"); err != nil </span>{
+        <span class="cov5" title="61">if err := f.checkPath(stateDir + "/writer.lock"); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="56">if !f.DryRun </span>{
-                <span class="cov5" title="52">if err := f.root.MkdirAll(stateDir, 0700); err != nil </span>{
+        <span class="cov5" title="61">if !f.DryRun </span>{
+                <span class="cov5" title="57">if err := f.root.MkdirAll(stateDir, 0700); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov5" title="52">f.lock = flock.New(filepath.Join(f.Directory, stateDir, "writer.lock"))
+                <span class="cov5" title="57">f.lock = flock.New(filepath.Join(f.Directory, stateDir, "writer.lock"))
                 ok, err := f.lock.TryLock()
                 if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov5" title="52">if !ok </span>{
+                <span class="cov5" title="57">if !ok </span>{
                         <span class="cov1" title="1">return fmt.Errorf("archive already has a writer")
 </span>                }
         }
-        <span class="cov5" title="55">if err := f.checkPath(binding); err != nil </span>{
+        <span class="cov5" title="60">if err := f.checkPath(binding); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="55">data, err := f.root.ReadFile(binding)
-        var prev struct{ Source, Scope string }
+        <span class="cov5" title="60">data, err := f.root.ReadFile(binding)
+        var prev sourceBinding
+        next := sourceBinding{Source: f.Source, Scope: f.Scope, AlternateUID: f.AlternateUID}
         switch </span>{
         case err == nil:
-                <span class="cov4" title="26">if err = json.Unmarshal(data, &amp;prev); err != nil </span>{
+                <span class="cov4" title="31">if err = json.Unmarshal(data, &amp;prev); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov4" title="26">if prev.Source != f.Source </span>{
+                <span class="cov4" title="31">if !prev.matches(next.Source) &amp;&amp; !prev.matches(next.AlternateUID) </span>{
                         <span class="cov1" title="1">return fmt.Errorf("destination belongs to another cluster")
 </span>                }
-                <span class="cov4" title="25">if prev.Scope != f.Scope &amp;&amp; !f.DryRun &amp;&amp; !f.AcceptScope </span>{
+                // Keep the verified pair when current permissions expose only one UID.
+                <span class="cov4" title="30">if next.AlternateUID == "" </span>{
+                        <span class="cov4" title="28">next.Source, next.AlternateUID = prev.Source, prev.AlternateUID
+</span>                }
+                <span class="cov4" title="30">if prev.Scope != f.Scope &amp;&amp; !f.DryRun &amp;&amp; !f.AcceptScope </span>{
                         <span class="cov1" title="1">return fmt.Errorf(
                                 "selection changed: use --dry-run, then --accept-scope-change",
                         )
@@ -1573,121 +1602,121 @@ func (f *Files) load() error {
         case !errors.Is(err, fs.ErrNotExist):
                 <span class="cov0" title="0">return err</span>
         }
-        <span class="cov5" title="53">claimsDir := stateDir + "/keys"
+        <span class="cov5" title="58">claimsDir := stateDir + "/keys"
         err = fs.WalkDir(f.root.FS(), claimsDir, func(path string, d fs.DirEntry, err error) error </span>{
-                <span class="cov6" title="166">if path == claimsDir &amp;&amp; errors.Is(err, fs.ErrNotExist) </span>{
+                <span class="cov6" title="195">if path == claimsDir &amp;&amp; errors.Is(err, fs.ErrNotExist) </span>{
                         <span class="cov4" title="30">return fs.SkipDir
 </span>                }
-                <span class="cov6" title="136">if err != nil </span>{
+                <span class="cov6" title="165">if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov6" title="136">if d.IsDir() || strings.HasPrefix(d.Name(), ".tmp-") </span>{
-                        <span class="cov5" title="115">return nil
+                <span class="cov6" title="165">if d.IsDir() || strings.HasPrefix(d.Name(), ".tmp-") </span>{
+                        <span class="cov6" title="140">return nil
 </span>                }
-                <span class="cov4" title="21">if d.Type()&amp;fs.ModeSymlink != 0 </span>{
+                <span class="cov4" title="25">if d.Type()&amp;fs.ModeSymlink != 0 </span>{
                         <span class="cov0" title="0">return fmt.Errorf("symlink in ownership inventory: %s", path)
 </span>                }
-                <span class="cov4" title="21">record, err := f.root.ReadFile(path)
+                <span class="cov4" title="25">record, err := f.root.ReadFile(path)
                 if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov4" title="21">var c claim
+                <span class="cov4" title="25">var c claim
                 if err = json.Unmarshal(record, &amp;c); err != nil </span>{
                         <span class="cov1" title="1">return err
 </span>                }
-                <span class="cov4" title="20">if err = validateKey(c.Key); err != nil </span>{
+                <span class="cov4" title="24">if err = validateKey(c.Key); err != nil </span>{
                         <span class="cov1" title="1">return err
 </span>                }
-                <span class="cov4" title="19">if path != marker(c.Key) || !validClaim(c) </span>{
+                <span class="cov4" title="23">if path != marker(c.Key) || !validClaim(c) </span>{
                         <span class="cov1" title="2">return fmt.Errorf("invalid ownership record %s", path)
 </span>                }
-                <span class="cov3" title="17">if _, ok := f.paths[c.Path]; ok </span>{
+                <span class="cov4" title="21">if _, ok := f.paths[c.Path]; ok </span>{
                         <span class="cov0" title="0">return fmt.Errorf("duplicate managed path %s", c.Path)
 </span>                }
-                <span class="cov3" title="17">f.remember(c)
+                <span class="cov4" title="21">f.remember(c)
                 return nil</span>
         })
-        <span class="cov5" title="53">if err != nil </span>{
+        <span class="cov5" title="58">if err != nil </span>{
                 <span class="cov2" title="4">return err
 </span>        }
-        <span class="cov5" title="49">if prev.Source == "" </span>{
+        <span class="cov5" title="54">if prev.Source == "" </span>{
                 <span class="cov4" title="29">_, journalErr := f.root.Lstat(moveJournal)
                 if len(f.paths) &gt; 0 || !errors.Is(journalErr, fs.ErrNotExist) </span>{
                         <span class="cov1" title="1">return errors.New("missing archive binding: restore .katafygio/source.json")
 </span>                }
         }
-        <span class="cov5" title="48">if err = f.resumeMove(); err != nil </span>{
+        <span class="cov5" title="53">if err = f.resumeMove(); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="48">if !f.DryRun &amp;&amp; (prev.Source != f.Source || prev.Scope != f.Scope) </span>{
-                <span class="cov4" title="29">return f.writeJSON(binding, struct{ Source, Scope string }{f.Source, f.Scope})
+        <span class="cov5" title="53">if !f.DryRun &amp;&amp; prev != next </span>{
+                <span class="cov4" title="31">return f.writeJSON(binding, next)
 </span>        }
-        <span class="cov4" title="19">return nil</span>
+        <span class="cov4" title="22">return nil</span>
 }
 
 // segment preserves common names and encodes bytes that are ambiguous across filesystems.
 func segment(s string) string {
-        <span class="cov7" title="788">var out strings.Builder
+        <span class="cov7" title="884">var out strings.Builder
         for i := 0; i &lt; len(s); i++ </span>{
-                <span class="cov10" title="5720">c := s[i]
+                <span class="cov10" title="6316">c := s[i]
                 switch </span>{
                 case c &gt;= 'a' &amp;&amp; c &lt;= 'z',
                         c &gt;= '0' &amp;&amp; c &lt;= '9',
                         c == '-',
                         c == '.' &amp;&amp; i &gt; 0 &amp;&amp; i &lt; len(s)-1:
-                        <span class="cov9" title="5692">out.WriteByte(c)</span>
+                        <span class="cov9" title="6288">out.WriteByte(c)</span>
                 default:
                         <span class="cov4" title="28">fmt.Fprintf(&amp;out, "%%%02X", c)</span>
                 }
         }
-        <span class="cov7" title="788">part := out.String()
+        <span class="cov7" title="884">part := out.String()
         if len(part) &gt; 230 </span>{
                 <span class="cov2" title="4">return fmt.Sprintf("~%x", sha256.Sum256([]byte(s)))
 </span>        }
-        <span class="cov7" title="784">base, _, _ := strings.Cut(part, ".")
+        <span class="cov7" title="880">base, _, _ := strings.Cut(part, ".")
         switch base </span>{
         case "con", "prn", "aux", "nul",
                 "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
                 "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9":
                 <span class="cov0" title="0">return "~" + part</span>
         }
-        <span class="cov7" title="784">return part</span>
+        <span class="cov7" title="880">return part</span>
 }
 
 func canonical(k archive.Key) string {
-        <span class="cov6" title="197">group := segment(k.Group)
+        <span class="cov6" title="221">group := segment(k.Group)
         switch group </span>{
         case "":
-                <span class="cov6" title="197">group = "core"</span>
+                <span class="cov6" title="221">group = "core"</span>
         case "core":
                 <span class="cov0" title="0">group = "~core"</span>
         }
-        <span class="cov6" title="197">parts := []string{"cluster"}
+        <span class="cov6" title="221">parts := []string{"cluster"}
         if k.Namespace != "" </span>{
-                <span class="cov6" title="197">parts = []string{"namespaces", segment(k.Namespace)}
+                <span class="cov6" title="221">parts = []string{"namespaces", segment(k.Namespace)}
 </span>        }
-        <span class="cov6" title="197">return strings.Join(append(parts, group, segment(k.Resource), segment(k.Name)+".yaml"), "/")</span>
+        <span class="cov6" title="221">return strings.Join(append(parts, group, segment(k.Resource), segment(k.Name)+".yaml"), "/")</span>
 }
 
-func marker(k archive.Key) string { <span class="cov5" title="84">return stateDir + "/keys/" + canonical(k) + ".json" }</span>
+func marker(k archive.Key) string { <span class="cov5" title="98">return stateDir + "/keys/" + canonical(k) + ".json" }</span>
 
 func validateKey(k archive.Key) error {
-        <span class="cov5" title="55">for _, s := range []string{k.Group, k.Namespace, k.Resource, k.Name} </span>{
-                <span class="cov6" title="220">if s == "." || s == ".." || strings.ContainsAny(s, "/\\") </span>{
+        <span class="cov5" title="66">for _, s := range []string{k.Group, k.Namespace, k.Resource, k.Name} </span>{
+                <span class="cov6" title="264">if s == "." || s == ".." || strings.ContainsAny(s, "/\\") </span>{
                         <span class="cov1" title="1">return fmt.Errorf("invalid resource key %q", s)
 </span>                }
         }
-        <span class="cov5" title="54">if k.Resource == "" || k.Name == "" </span>{
+        <span class="cov5" title="65">if k.Resource == "" || k.Name == "" </span>{
                 <span class="cov0" title="0">return fmt.Errorf("incomplete resource key")
 </span>        }
-        <span class="cov5" title="54">return nil</span>
+        <span class="cov5" title="65">return nil</span>
 }
 
 func validClaim(c claim) bool {
-        <span class="cov5" title="48">if c.Path == canonical(c.Key) </span>{
-                <span class="cov3" title="14">return true
+        <span class="cov5" title="55">if c.Path == canonical(c.Key) </span>{
+                <span class="cov4" title="20">return true
 </span>        }
-        <span class="cov4" title="34">dir, base := filepath.Split(filepath.FromSlash(c.Path))
+        <span class="cov4" title="35">dir, base := filepath.Split(filepath.FromSlash(c.Path))
         return filepath.IsLocal(filepath.FromSlash(c.Path)) &amp;&amp; len(base) &lt;= 255 &amp;&amp;
                 filepath.ToSlash(dir) == strings.TrimPrefix(c.Key.Namespace+"/", "/") &amp;&amp;
                 !strings.HasPrefix(base, ".") &amp;&amp;
@@ -1695,116 +1724,116 @@ func validClaim(c claim) bool {
 }
 
 func (f *Files) remember(c claim) {
-        <span class="cov4" title="44">if f.claims[c.Key.GroupResource] == nil </span>{
-                <span class="cov4" title="39">f.claims[c.Key.GroupResource] = map[archive.Key]string{}
+        <span class="cov5" title="49">if f.claims[c.Key.GroupResource] == nil </span>{
+                <span class="cov4" title="43">f.claims[c.Key.GroupResource] = map[archive.Key]string{}
 </span>        }
-        <span class="cov4" title="44">f.claims[c.Key.GroupResource][c.Key] = c.Path
+        <span class="cov5" title="49">f.claims[c.Key.GroupResource][c.Key] = c.Path
         f.paths[c.Path] = c.Key</span>
 }
 
 // Owned returns the managed keys for one resource, including offline deletions.
 func (f *Files) Owned(ctx context.Context, gr schema.GroupResource) ([]archive.Key, error) {
-        <span class="cov3" title="16">if err := ctx.Err(); err != nil </span>{
+        <span class="cov4" title="24">if err := ctx.Err(); err != nil </span>{
                 <span class="cov1" title="1">return nil, err
 </span>        }
-        <span class="cov3" title="15">f.mu.Lock()
+        <span class="cov4" title="23">f.mu.Lock()
         defer f.mu.Unlock()
         return slices.Collect(maps.Keys(f.claims[gr])), nil</span>
 }
 
 // Reject symlinks even within the archive: a cloned repository may point a namespace at .git.
 func (f *Files) checkPath(path string) error {
-        <span class="cov7" title="445">if !fs.ValidPath(path) </span>{
+        <span class="cov7" title="477">if !fs.ValidPath(path) </span>{
                 <span class="cov0" title="0">return fmt.Errorf("invalid archive path %q", path)
 </span>        }
-        <span class="cov7" title="445">if f.root == nil </span>{
+        <span class="cov7" title="477">if f.root == nil </span>{
                 <span class="cov2" title="6">return nil
 </span>        }
-        <span class="cov7" title="439">prefix := ""
+        <span class="cov7" title="471">prefix := ""
         for part := range strings.SplitSeq(path, "/") </span>{
-                <span class="cov8" title="1126">prefix = filepath.Join(prefix, part)
+                <span class="cov8" title="1231">prefix = filepath.Join(prefix, part)
                 st, err := f.root.Lstat(prefix)
                 if errors.Is(err, fs.ErrNotExist) </span>{
-                        <span class="cov7" title="337">return nil
+                        <span class="cov7" title="351">return nil
 </span>                }
-                <span class="cov7" title="789">if err != nil </span>{
+                <span class="cov7" title="880">if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov7" title="789">if st.Mode()&amp;fs.ModeSymlink != 0 </span>{
+                <span class="cov7" title="880">if st.Mode()&amp;fs.ModeSymlink != 0 </span>{
                         <span class="cov1" title="1">return fmt.Errorf("symlink in archive path %s", prefix)
 </span>                }
         }
-        <span class="cov5" title="101">return nil</span>
+        <span class="cov5" title="119">return nil</span>
 }
 
 func (f *Files) read(path string) ([]byte, error) {
-        <span class="cov6" title="148">if err := f.checkPath(path); err != nil </span>{
+        <span class="cov6" title="160">if err := f.checkPath(path); err != nil </span>{
                 <span class="cov1" title="1">return nil, err
 </span>        }
-        <span class="cov6" title="147">if f.root == nil </span>{
+        <span class="cov6" title="159">if f.root == nil </span>{
                 <span class="cov2" title="6">return nil, fs.ErrNotExist
 </span>        }
-        <span class="cov6" title="141">return f.root.ReadFile(filepath.FromSlash(path))</span>
+        <span class="cov6" title="153">return f.root.ReadFile(filepath.FromSlash(path))</span>
 }
 
 func (f *Files) writeJSON(path string, value any) error {
-        <span class="cov5" title="58">data, err := json.Marshal(value)
+        <span class="cov5" title="61">data, err := json.Marshal(value)
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="58">return f.write(path, append(data, '\n'))</span>
+        <span class="cov5" title="61">return f.write(path, append(data, '\n'))</span>
 }
 
 // write replaces a single file by rename. Only the single archive writer creates temporaries.
 func (f *Files) write(path string, data []byte) error {
-        <span class="cov5" title="86">if err := f.checkPath(path); err != nil </span>{
+        <span class="cov5" title="90">if err := f.checkPath(path); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">dir := filepath.Dir(filepath.FromSlash(path))
+        <span class="cov5" title="90">dir := filepath.Dir(filepath.FromSlash(path))
         if err := f.root.MkdirAll(dir, 0700); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">tmp := filepath.Join(dir, ".tmp-katafygio-"+rand.Text())
+        <span class="cov5" title="90">tmp := filepath.Join(dir, ".tmp-katafygio-"+rand.Text())
         if err := f.checkPath(filepath.ToSlash(tmp)); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">file, err := f.root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+        <span class="cov5" title="90">file, err := f.root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">defer func() </span>{ <span class="cov5" title="86">_ = f.root.Remove(tmp) }</span>()
-        <span class="cov5" title="86">_, err = file.Write(data)
+        <span class="cov5" title="90">defer func() </span>{ <span class="cov5" title="90">_ = f.root.Remove(tmp) }</span>()
+        <span class="cov5" title="90">_, err = file.Write(data)
         err = errors.Join(err, file.Close())
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">if err = f.root.Rename(tmp, filepath.FromSlash(path)); err != nil </span>{
+        <span class="cov5" title="90">if err = f.root.Rename(tmp, filepath.FromSlash(path)); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="86">fileWrites.Inc()
+        <span class="cov5" title="90">fileWrites.Inc()
         if f.dirty != nil &amp;&amp; path != moveJournal </span>{
-                <span class="cov4" title="32">f.dirty[path] = true
+                <span class="cov4" title="35">f.dirty[path] = true
 </span>        }
-        <span class="cov5" title="86">return nil</span>
+        <span class="cov5" title="90">return nil</span>
 }
 
 func (f *Files) newPath(k archive.Key, doc archive.Document) (string, bool, error) {
-        <span class="cov4" title="27">path := canonical(k)
+        <span class="cov4" title="28">path := canonical(k)
         if _, err := f.read(path); err == nil </span>{
                 <span class="cov1" title="1">return "", false, fmt.Errorf("unowned file at %s", path)
-</span>        } else <span class="cov4" title="26">if !errors.Is(err, fs.ErrNotExist) </span>{
+</span>        } else <span class="cov4" title="27">if !errors.Is(err, fs.ErrNotExist) </span>{
                 <span class="cov1" title="1">return "", false, err
 </span>        }
-        <span class="cov4" title="25">obj := &amp;unstructured.Unstructured{Object: doc}
+        <span class="cov4" title="26">obj := &amp;unstructured.Unstructured{Object: doc}
         legacy := filepath.ToSlash(
                 filepath.Join(k.Namespace, strings.ToLower(obj.GetKind())+"-"+k.Name+".yaml"),
         )
         if !validClaim(claim{k, legacy}) </span>{
                 <span class="cov1" title="1">return path, false, nil
 </span>        }
-        <span class="cov4" title="24">data, err := f.read(legacy)
+        <span class="cov4" title="25">data, err := f.read(legacy)
         if errors.Is(err, fs.ErrNotExist) </span>{
-                <span class="cov4" title="19">return path, false, nil
+                <span class="cov4" title="20">return path, false, nil
 </span>        }
         <span class="cov2" title="5">if err != nil </span>{
                 <span class="cov0" title="0">return "", false, err
@@ -1845,43 +1874,43 @@ func (f *Files) Summary() map[string]int {
 
 // Interrupted pairs stay out of Git until reconciliation completes both filesystem operations.
 func (f *Files) publication(k archive.Key, path string, ok bool) {
-        <span class="cov4" title="37">if f.dirty == nil </span>{
+        <span class="cov4" title="39">if f.dirty == nil </span>{
                 <span class="cov4" title="19">return
 </span>        }
-        <span class="cov4" title="18">for _, name := range []string{marker(k), path} </span>{
-                <span class="cov4" title="36">f.dirty[name] = ok
+        <span class="cov4" title="20">for _, name := range []string{marker(k), path} </span>{
+                <span class="cov4" title="40">f.dirty[name] = ok
 </span>        }
 }
 
 // Upsert atomically stores a document or records what a preview would change.
 func (f *Files) Upsert(ctx context.Context, k archive.Key, doc archive.Document) (result error) {
-        <span class="cov4" title="34">defer observeSave("upsert", time.Now())
+        <span class="cov4" title="39">defer observeSave("upsert", time.Now())
         if err := ctx.Err(); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov4" title="34">if err := validateKey(k); err != nil </span>{
+        <span class="cov4" title="39">if err := validateKey(k); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov4" title="34">encodes.Inc()
+        <span class="cov4" title="39">encodes.Inc()
         data, err := yaml.Marshal(doc)
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov4" title="34">f.mu.Lock()
+        <span class="cov4" title="39">f.mu.Lock()
         defer f.mu.Unlock()
         path, owned := f.claims[k.GroupResource][k]
         adopt := false
         if !owned </span>{
-                <span class="cov4" title="27">path, adopt, err = f.newPath(k, doc)
+                <span class="cov4" title="28">path, adopt, err = f.newPath(k, doc)
                 if err != nil </span>{
                         <span class="cov1" title="2">return err
 </span>                }
         }
-        <span class="cov4" title="32">current, err := f.read(path)
+        <span class="cov4" title="37">current, err := f.read(path)
         if err != nil &amp;&amp; !errors.Is(err, fs.ErrNotExist) </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov4" title="32">if f.DryRun </span>{
+        <span class="cov4" title="37">if f.DryRun </span>{
                 <span class="cov2" title="5">switch </span>{
                 case adopt:
                         <span class="cov0" title="0">f.report("adopt", path)</span>
@@ -1892,53 +1921,53 @@ func (f *Files) Upsert(ctx context.Context, k archive.Key, doc archive.Document)
                 }
                 <span class="cov2" title="5">return nil</span>
         }
-        <span class="cov4" title="27">ready, pending := f.dirty[path]
+        <span class="cov4" title="32">ready, pending := f.dirty[path]
         if owned &amp;&amp; bytes.Equal(current, data) &amp;&amp; (!pending || ready) </span>{
-                <span class="cov0" title="0">return nil
+                <span class="cov2" title="4">return nil
 </span>        }
-        <span class="cov4" title="27">defer func() </span>{ <span class="cov4" title="27">f.publication(k, path, result == nil) }</span>()
-        <span class="cov4" title="27">if !owned </span>{
+        <span class="cov4" title="28">defer func() </span>{ <span class="cov4" title="28">f.publication(k, path, result == nil) }</span>()
+        <span class="cov4" title="28">if !owned </span>{
                 // Initial replay repairs a claim written before its manifest.
-                <span class="cov4" title="23">c := claim{k, path}
+                <span class="cov4" title="24">c := claim{k, path}
                 if err = f.writeJSON(marker(k), c); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov4" title="23">f.remember(c)</span>
+                <span class="cov4" title="24">f.remember(c)</span>
         }
-        <span class="cov4" title="27">if bytes.Equal(current, data) </span>{
+        <span class="cov4" title="28">if bytes.Equal(current, data) </span>{
                 <span class="cov2" title="4">return nil
 </span>        }
-        <span class="cov4" title="23">return f.write(path, data)</span>
+        <span class="cov4" title="24">return f.write(path, data)</span>
 }
 
 // Delete removes a managed document and its ownership record.
 func (f *Files) Delete(ctx context.Context, k archive.Key) (result error) {
-        <span class="cov3" title="10">defer observeSave("delete", time.Now())
+        <span class="cov3" title="11">defer observeSave("delete", time.Now())
         if err := ctx.Err(); err != nil </span>{
                 <span class="cov1" title="1">return err
 </span>        }
-        <span class="cov3" title="9">f.mu.Lock()
+        <span class="cov3" title="10">f.mu.Lock()
         defer f.mu.Unlock()
         path, ok := f.claims[k.GroupResource][k]
         if !ok </span>{
                 <span class="cov1" title="1">return nil
 </span>        }
-        <span class="cov3" title="8">if f.DryRun </span>{
+        <span class="cov3" title="9">if f.DryRun </span>{
                 <span class="cov1" title="1">f.report("delete", path)
                 return nil
 </span>        }
-        <span class="cov3" title="7">defer func() </span>{ <span class="cov3" title="7">f.publication(k, path, result == nil) }</span>()
+        <span class="cov3" title="8">defer func() </span>{ <span class="cov3" title="8">f.publication(k, path, result == nil) }</span>()
         // Release ownership last. A retry after either remove is safe.
-        <span class="cov3" title="7">for _, name := range []string{path, marker(k)} </span>{
-                <span class="cov3" title="14">if err := f.checkPath(name); err != nil </span>{
+        <span class="cov3" title="8">for _, name := range []string{path, marker(k)} </span>{
+                <span class="cov3" title="16">if err := f.checkPath(name); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov3" title="14">if err := f.root.Remove(filepath.FromSlash(name)); err != nil &amp;&amp;
+                <span class="cov3" title="16">if err := f.root.Remove(filepath.FromSlash(name)); err != nil &amp;&amp;
                         !errors.Is(err, fs.ErrNotExist) </span>{
                         <span class="cov0" title="0">return err
 </span>                }
         }
-        <span class="cov3" title="7">delete(f.claims[k.GroupResource], k)
+        <span class="cov3" title="8">delete(f.claims[k.GroupResource], k)
         delete(f.paths, path)
         return nil</span>
 }
@@ -1973,15 +2002,15 @@ type Git struct {
 
 // ValidateRemote accepts Git transports that can be used without credentials in the URL.
 func ValidateRemote(raw string) error {
-        <span class="cov7" title="47">if raw == "" </span>{
-                <span class="cov6" title="32">return nil
+        <span class="cov8" title="54">if raw == "" </span>{
+                <span class="cov7" title="39">return nil
 </span>        }
         <span class="cov5" title="15">if strings.HasPrefix(raw, "-") || strings.ContainsAny(raw, "\r\n") ||
                 strings.Contains(raw, "::") </span>{
                 <span class="cov2" title="2">return errors.New("invalid Git remote")
 </span>        }
         <span class="cov5" title="13">if strings.Contains(raw, "://") </span>{
-                <span class="cov3" title="6">u, err := url.Parse(raw)
+                <span class="cov4" title="6">u, err := url.Parse(raw)
                 if err != nil ||
                         !slices.Contains([]string{"http", "https", "ssh", "file"}, u.Scheme) ||
                         u.RawQuery != "" ||
@@ -1997,42 +2026,42 @@ func ValidateRemote(raw string) error {
 </span>                        }
                 }
         }
-        <span class="cov4" title="10">return nil</span>
+        <span class="cov5" title="10">return nil</span>
 }
 
 func (g *Git) git(ctx context.Context, in []byte, args ...string) ([]byte, error) {
-        <span class="cov9" title="160">ctx, cancel := context.WithTimeout(ctx, g.timeout)
+        <span class="cov10" title="165">ctx, cancel := context.WithTimeout(ctx, g.timeout)
         defer cancel()
         options := []string{
                 "-C", g.dir, "-c", "user.name=Katafygio",
                 "-c", "user.email=katafygio@localhost", "-c", "commit.gpgSign=false",
 </span>        }
-        <span class="cov9" title="160">cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
+        <span class="cov10" title="165">cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
         cmd.WaitDelay = 2 * time.Second
         cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1")
         cmd.Stdin = bytes.NewReader(in)
 </span>
-        <span class="cov9" title="160">out, err := cmd.Output()
+        <span class="cov10" title="165">out, err := cmd.Output()
         if err != nil </span>{
-                <span class="cov5" title="21">if ctx.Err() != nil </span>{
+                <span class="cov6" title="21">if ctx.Err() != nil </span>{
                         <span class="cov2" title="2">return nil, ctx.Err()
 </span>                }
                 // Git diagnostics may include credentials from a helper.
-                <span class="cov5" title="19">return nil, fmt.Errorf("git %s: %w", args[0], err)</span>
+                <span class="cov6" title="19">return nil, fmt.Errorf("git %s: %w", args[0], err)</span>
         }
-        <span class="cov8" title="139">return out, nil</span>
+        <span class="cov9" title="144">return out, nil</span>
 }
 
 // OpenGit opens or initializes a repository and recovers pending local changes.
 func OpenGit(ctx context.Context, o Options, remote string, timeout time.Duration) (*Git, error) {
-        <span class="cov5" title="21">if err := ValidateRemote(remote); err != nil </span>{
+        <span class="cov6" title="24">if err := ValidateRemote(remote); err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov5" title="21">g := &amp;Git{dir: o.Directory, remote: remote, timeout: timeout}
+        <span class="cov6" title="24">g := &amp;Git{dir: o.Directory, remote: remote, timeout: timeout}
         if err := os.MkdirAll(o.Directory, 0700); err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov5" title="21">if _, err := os.Stat(filepath.Join(o.Directory, ".git")); errors.Is(err, fs.ErrNotExist) </span>{
+        <span class="cov6" title="24">if _, err := os.Stat(filepath.Join(o.Directory, ".git")); errors.Is(err, fs.ErrNotExist) </span>{
                 <span class="cov4" title="9">if remote == "" </span>{
                         <span class="cov4" title="7">_, err = g.git(ctx, nil, "init", "-q", ".")
 </span>                } else {
@@ -2041,81 +2070,81 @@ func OpenGit(ctx context.Context, o Options, remote string, timeout time.Duratio
                 <span class="cov4" title="9">if err != nil </span>{
                         <span class="cov0" title="0">return nil, err
 </span>                }
-        } else <span class="cov5" title="12">if err != nil </span>{
+        } else <span class="cov5" title="15">if err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov5" title="21">_, statErr := os.Stat(filepath.Join(o.Directory, binding))
+        <span class="cov6" title="24">_, statErr := os.Stat(filepath.Join(o.Directory, binding))
         if errors.Is(statErr, fs.ErrNotExist) </span>{
-                <span class="cov5" title="12">tracked, err := g.trackedAtHead(ctx, []string{binding})
+                <span class="cov5" title="12">tracked, err := g.bindingAtHead(ctx)
                 if err != nil </span>{
                         <span class="cov1" title="1">return nil, err
 </span>                }
-                <span class="cov4" title="11">if len(tracked) &gt; 0 </span>{
+                <span class="cov5" title="11">if tracked </span>{
                         <span class="cov0" title="0">return nil, errors.New("restore the missing archive binding from HEAD")
 </span>                }
-        } else <span class="cov4" title="9">if statErr != nil </span>{
+        } else <span class="cov5" title="12">if statErr != nil </span>{
                 <span class="cov0" title="0">return nil, statErr
 </span>        }
-        <span class="cov5" title="20">addOrigin, err := g.checkOrigin(ctx)
+        <span class="cov6" title="23">addOrigin, err := g.checkOrigin(ctx)
         if err != nil </span>{
                 <span class="cov1" title="1">return nil, err
 </span>        }
-        <span class="cov5" title="19">f, err := openFiles(o, true)
+        <span class="cov6" title="22">f, err := openFiles(o, true)
         if err != nil </span>{
                 <span class="cov0" title="0">return nil, err
 </span>        }
-        <span class="cov5" title="19">g.Files = f
+        <span class="cov6" title="22">g.Files = f
         if err = g.ignoreWriterLock(ctx); err != nil </span>{
                 <span class="cov0" title="0">f.Close()
                 return nil, err
 </span>        }
-        <span class="cov5" title="19">if addOrigin </span>{
+        <span class="cov6" title="22">if addOrigin </span>{
                 <span class="cov1" title="1">if _, err = g.git(ctx, nil, "remote", "add", "origin", remote); err != nil </span>{
                         <span class="cov0" title="0">f.Close()
                         return nil, err
 </span>                }
         }
-        <span class="cov5" title="19">if err = g.recover(ctx); err != nil </span>{
+        <span class="cov6" title="22">if err = g.recover(ctx); err != nil </span>{
                 <span class="cov1" title="1">f.Close()
                 return nil, err
 </span>        }
-        <span class="cov5" title="18">return g, nil</span>
+        <span class="cov6" title="21">return g, nil</span>
 }
 
 func (g *Git) ignoreWriterLock(ctx context.Context) error {
-        <span class="cov5" title="19">excludeFile, err := g.git(ctx, nil, "rev-parse", "--git-path", "info/exclude")
+        <span class="cov6" title="22">excludeFile, err := g.git(ctx, nil, "rev-parse", "--git-path", "info/exclude")
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="19">name := strings.TrimSpace(string(excludeFile))
+        <span class="cov6" title="22">name := strings.TrimSpace(string(excludeFile))
         if !filepath.IsAbs(name) </span>{
-                <span class="cov5" title="19">name = filepath.Join(g.dir, name)
+                <span class="cov6" title="22">name = filepath.Join(g.dir, name)
 </span>        }
-        <span class="cov5" title="19">exclude, err := os.ReadFile(name)
+        <span class="cov6" title="22">exclude, err := os.ReadFile(name)
         if err != nil &amp;&amp; !errors.Is(err, fs.ErrNotExist) </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="19">rule := "/.katafygio/writer.lock"
+        <span class="cov6" title="22">rule := "/.katafygio/writer.lock"
         if !slices.Contains(strings.Split(string(exclude), "\n"), rule) </span>{
-                <span class="cov4" title="10">if err = os.MkdirAll(filepath.Dir(name), 0700); err != nil </span>{
+                <span class="cov5" title="10">if err = os.MkdirAll(filepath.Dir(name), 0700); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov4" title="10">file, openErr := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+                <span class="cov5" title="10">file, openErr := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
                 if openErr != nil </span>{
                         <span class="cov0" title="0">return openErr
 </span>                }
-                <span class="cov4" title="10">_, err = file.WriteString("\n" + rule + "\n")
+                <span class="cov5" title="10">_, err = file.WriteString("\n" + rule + "\n")
                 if err = errors.Join(err, file.Close()); err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
         }
-        <span class="cov5" title="19">return nil</span>
+        <span class="cov6" title="22">return nil</span>
 }
 
 // Check every push URL before binding the worktree to a source. Git pushes to all of them.
 func (g *Git) checkOrigin(ctx context.Context) (missing bool, err error) {
-        <span class="cov5" title="20">if g.remote == "" </span>{
-                <span class="cov5" title="13">return false, nil
+        <span class="cov6" title="23">if g.remote == "" </span>{
+                <span class="cov5" title="16">return false, nil
 </span>        }
         <span class="cov4" title="7">remotes, err := g.git(ctx, nil, "remote")
         if err != nil </span>{
@@ -2124,11 +2153,11 @@ func (g *Git) checkOrigin(ctx context.Context) (missing bool, err error) {
         <span class="cov4" title="7">if !slices.Contains(strings.Fields(string(remotes)), "origin") </span>{
                 <span class="cov1" title="1">return true, nil
 </span>        }
-        <span class="cov3" title="6">actual, err := g.git(ctx, nil, "remote", "get-url", "--push", "--all", "origin")
+        <span class="cov4" title="6">actual, err := g.git(ctx, nil, "remote", "get-url", "--push", "--all", "origin")
         if err != nil </span>{
                 <span class="cov0" title="0">return false, err
 </span>        }
-        <span class="cov3" title="6">if strings.TrimSpace(string(actual)) != g.remote </span>{
+        <span class="cov4" title="6">if strings.TrimSpace(string(actual)) != g.remote </span>{
                 <span class="cov1" title="1">return false, errors.New("archive origin differs from the configured remote")
 </span>        }
         <span class="cov3" title="5">return false, nil</span>
@@ -2136,53 +2165,59 @@ func (g *Git) checkOrigin(ctx context.Context) (missing bool, err error) {
 
 // Reconstruct unfinished batches once, including deletes whose old paths live only in HEAD.
 func (g *Git) recover(ctx context.Context) error {
-        <span class="cov5" title="19">f := g.Files
+        <span class="cov6" title="22">f := g.Files
         out, err := g.git(ctx, nil, "status", "--porcelain=v1", "-z", "--untracked-files=all",
                 "--ignored=traditional", "--no-renames")
         if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov5" title="19">for entry := range strings.SplitSeq(string(out), "\x00") </span>{
-                <span class="cov7" title="60">if len(entry) &lt; 4 </span>{
-                        <span class="cov5" title="18">continue</span>
+        <span class="cov6" title="22">for entry := range strings.SplitSeq(string(out), "\x00") </span>{
+                <span class="cov8" title="71">if len(entry) &lt; 4 </span>{
+                        <span class="cov6" title="21">continue</span>
                 }
-                <span class="cov7" title="42">path := entry[3:]
+                <span class="cov7" title="50">path := entry[3:]
                 if _, ok := f.paths[path]; ok || path == binding </span>{
-                        <span class="cov5" title="14">f.dirty[path] = true
+                        <span class="cov5" title="15">f.dirty[path] = true
                         continue</span>
                 }
-                <span class="cov6" title="28">if !strings.HasPrefix(path, stateDir+"/keys/") ||
+                <span class="cov7" title="35">if !strings.HasPrefix(path, stateDir+"/keys/") ||
                         !strings.HasSuffix(path, ".json") </span>{
-                        <span class="cov6" title="24">continue</span>
+                        <span class="cov6" title="29">continue</span>
                 }
-                <span class="cov3" title="4">_, statErr := f.root.Stat(filepath.FromSlash(path))
+                <span class="cov4" title="6">_, statErr := f.root.Stat(filepath.FromSlash(path))
                 switch </span>{
                 case statErr == nil:
                         <span class="cov2" title="2">f.dirty[path] = true</span>
                 case !errors.Is(statErr, fs.ErrNotExist):
                         <span class="cov0" title="0">return statErr</span>
                 }
-                <span class="cov3" title="4">switch entry[0] </span>{
-                case '?', '!', 'A': // Untracked, ignored or staged for the first time.
+                <span class="cov4" title="6">previous := "HEAD:" + path
+                switch entry[0] </span>{
+                case '?', '!':
                         <span class="cov2" title="2">continue</span>
+                case 'A':
+                        <span class="cov1" title="1">if statErr == nil </span>{
+                                <span class="cov0" title="0">continue</span>
+                        }
+                        <span class="cov1" title="1">previous = ":" + path</span> // A staged addition may now exist only in the index.
                 }
-                <span class="cov2" title="2">old, err := g.git(ctx, nil, "show", "HEAD:"+path)
+                <span class="cov3" title="4">old, err := g.git(ctx, nil, "show", previous)
                 if err != nil </span>{
                         <span class="cov0" title="0">return err
 </span>                }
-                <span class="cov2" title="2">var c claim
+                <span class="cov3" title="4">var c claim
                 if err = json.Unmarshal(old, &amp;c); err != nil </span>{
                         <span class="cov1" title="1">return fmt.Errorf("read previous ownership record %s: %w", path, err)
 </span>                }
-                <span class="cov1" title="1">if validateKey(c.Key) != nil || !validClaim(c) || marker(c.Key) != path </span>{
+                <span class="cov2" title="3">if validateKey(c.Key) != nil || !validClaim(c) || marker(c.Key) != path </span>{
                         <span class="cov0" title="0">return fmt.Errorf("invalid previous ownership record %s", path)
 </span>                }
-                <span class="cov1" title="1">f.dirty[c.Path] = true
+                <span class="cov2" title="3">f.dirty[c.Path] = true
                 f.dirty[path] = true</span>
         }
-        <span class="cov5" title="18">for path, k := range f.paths </span>{
-                <span class="cov3" title="6">if !f.dirty[path] &amp;&amp; !f.dirty[marker(k)] </span>{
-                        <span class="cov2" title="3">continue</span>
+        <span class="cov6" title="21">for path, k := range f.paths </span>{
+                <span class="cov4" title="8">if !f.dirty[path] &amp;&amp; !f.dirty[marker(k)] </span>{
+                        <span class="cov3" title="5">continue</span>
                 }
                 <span class="cov2" title="3">_, err := f.root.Stat(filepath.FromSlash(path))
                 if err != nil &amp;&amp; !errors.Is(err, fs.ErrNotExist) </span>{
@@ -2190,114 +2225,92 @@ func (g *Git) recover(ctx context.Context) error {
 </span>                }
                 <span class="cov2" title="3">f.publication(k, path, err == nil)</span>
         }
-        <span class="cov5" title="18">return nil</span>
+        <span class="cov6" title="21">return nil</span>
 }
 
 // Commit records changes to managed paths and preserves unrelated staged files.
 func (g *Git) Commit(ctx context.Context) (bool, error) {
-        <span class="cov6" title="23">f := g.Files
+        <span class="cov6" title="25">f := g.Files
         f.mu.Lock()
         defer f.mu.Unlock()
         if len(f.dirty) == 0 </span>{
-                <span class="cov3" title="5">return false, nil
+                <span class="cov4" title="6">return false, nil
 </span>        }
-        <span class="cov5" title="18">paths := make([]string, 0, len(f.dirty))
-        var missing []string
+        <span class="cov6" title="19">paths := make([]string, 0, len(f.dirty))
         for path, ready := range f.dirty </span>{
-                <span class="cov7" title="45">if !ready </span>{
+                <span class="cov7" title="48">if !ready </span>{
                         <span class="cov2" title="2">continue</span>
                 }
-                <span class="cov7" title="43">_, err := f.root.Stat(filepath.FromSlash(path))
+                <span class="cov7" title="46">_, err := f.root.Stat(filepath.FromSlash(path))
                 switch </span>{
                 case err == nil:
-                        <span class="cov6" title="34">if _, owned := f.paths[path]; !owned &amp;&amp; path != binding &amp;&amp;
+                        <span class="cov7" title="35">if _, owned := f.paths[path]; !owned &amp;&amp; path != binding &amp;&amp;
                                 !strings.HasPrefix(path, stateDir+"/keys/") </span>{
                                 <span class="cov0" title="0">return false, fmt.Errorf(
                                         "deleted path recreated outside the archive: %s",
                                         path,
                                 )
 </span>                        }
-                        <span class="cov6" title="34">paths = append(paths, path)</span>
-                case errors.Is(err, fs.ErrNotExist):
-                        <span class="cov4" title="9">missing = append(missing, path)</span>
-                default:
+                case !errors.Is(err, fs.ErrNotExist):
                         <span class="cov0" title="0">return false, err</span>
                 }
+                <span class="cov7" title="46">paths = append(paths, path)</span>
         }
-        // A key created and removed in one batch has no path at HEAD.
-        <span class="cov5" title="18">if len(missing) &gt; 0 </span>{
-                <span class="cov3" title="5">deleted, err := g.trackedAtHead(ctx, missing)
-                if err != nil </span>{
-                        <span class="cov1" title="1">return false, err
-</span>                }
-                <span class="cov3" title="4">paths = append(paths, deleted...)</span>
-        }
-        <span class="cov5" title="17">if len(paths) == 0 </span>{
-                <span class="cov1" title="1">maps.DeleteFunc(f.dirty, func(_ string, ready bool) bool </span>{ <span class="cov2" title="2">return ready }</span>)
-                <span class="cov1" title="1">return false, nil</span>
-        }
-        <span class="cov5" title="16">input := []byte(strings.Join(paths, "\x00") + "\x00")
-        const fromStdin = "--pathspec-from-file=-"
-        const nul = "--pathspec-file-nul"
-        if _, err := g.git(ctx, input, "add", "-f", "-A", fromStdin, nul); err != nil </span>{
-                <span class="cov0" title="0">return false, err
+        <span class="cov6" title="19">if len(paths) == 0 </span>{
+                <span class="cov0" title="0">return false, nil
 </span>        }
-        <span class="cov5" title="16">out, err := g.git(ctx, nil, "diff", "--cached", "--name-only", "--no-renames", "-z")
+        <span class="cov6" title="19">nulPaths := func(paths []string) []byte </span>{
+                <span class="cov7" title="36">return []byte(strings.Join(paths, "\x00") + "\x00")
+</span>        }
+        // update-index also accepts deletions staged by an interrupted commit.
+        <span class="cov6" title="19">_, err := g.git(ctx, nulPaths(paths), "update-index", "--add", "--remove", "-z", "--stdin")
+        if err != nil </span>{
+                <span class="cov1" title="1">return false, err
+</span>        }
+        <span class="cov6" title="18">out, err := g.git(ctx, nil, "diff", "--cached", "--name-only", "--no-renames", "-z")
         if err != nil </span>{
                 <span class="cov0" title="0">return false, err
 </span>        }
-        <span class="cov5" title="16">changed := false
+        <span class="cov6" title="18">paths = paths[:0]
         for path := range strings.SplitSeq(string(out), "\x00") </span>{
-                <span class="cov5" title="16">if f.dirty[path] </span>{
-                        <span class="cov5" title="16">changed = true
-                        break</span>
-                }
+                <span class="cov8" title="59">if f.dirty[path] </span>{
+                        <span class="cov7" title="38">paths = append(paths, path)
+</span>                }
         }
-        <span class="cov5" title="16">if changed </span>{
+        <span class="cov6" title="18">if len(paths) &gt; 0 </span>{
                 // Commit only owned paths, preserving the user's staging area.
-                <span class="cov5" title="16">_, err = g.git(ctx, input, "commit", "--only", "-m", "Kubernetes cluster change",
-                        fromStdin, nul)
+                <span class="cov5" title="17">_, err = g.git(ctx, nulPaths(paths), "commit", "--only", "--pathspec-from-file=-",
+                        "--pathspec-file-nul", "-m", "Kubernetes cluster change")
                 if err != nil </span>{
                         <span class="cov0" title="0">return false, err
 </span>                }
-                <span class="cov5" title="16">lastCommit.SetToCurrentTime()</span>
+                <span class="cov5" title="17">lastCommit.SetToCurrentTime()</span>
         }
-        <span class="cov5" title="16">maps.DeleteFunc(f.dirty, func(_ string, ready bool) bool </span>{ <span class="cov6" title="41">return ready }</span>)
-        <span class="cov5" title="16">return changed, nil</span>
+        <span class="cov6" title="18">maps.DeleteFunc(f.dirty, func(_ string, ready bool) bool </span>{ <span class="cov7" title="46">return ready }</span>)
+        <span class="cov6" title="18">return len(paths) &gt; 0, nil</span>
 }
 
-// ls-tree takes paths as arguments. Chunk them to stay below process argument limits.
-func (g *Git) trackedAtHead(ctx context.Context, missing []string) ([]string, error) {
-        <span class="cov5" title="17">head, err := g.head(ctx)
+func (g *Git) bindingAtHead(ctx context.Context) (bool, error) {
+        <span class="cov5" title="12">head, err := g.head(ctx)
         if err != nil || len(head) == 0 </span>{
-                <span class="cov5" title="13">return nil, err
+                <span class="cov5" title="12">return false, err
 </span>        }
-        <span class="cov3" title="4">var paths []string
-        for chunk := range slices.Chunk(missing, 128) </span>{
-                <span class="cov3" title="4">args := []string{"ls-tree", "-z", "--name-only", "HEAD", "--"}
-                out, err := g.git(ctx, nil, append(args, chunk...)...)
-                if err != nil </span>{
-                        <span class="cov0" title="0">return nil, err
-</span>                }
-                <span class="cov3" title="4">paths = append(paths, strings.FieldsFunc(string(out), func(r rune) bool </span>{
-                        <span class="cov10" title="265">return r == 0
-</span>                })...)
-        }
-        <span class="cov3" title="4">return paths, nil</span>
+        <span class="cov0" title="0">out, err := g.git(ctx, nil, "ls-tree", "--name-only", "HEAD", "--", binding)
+        return len(out) &gt; 0, err</span>
 }
 
 func (g *Git) head(ctx context.Context) ([]byte, error) {
-        <span class="cov6" title="24">head, err := g.git(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD")
+        <span class="cov6" title="19">head, err := g.git(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD")
         if e, ok := errors.AsType[*exec.ExitError](err); ok &amp;&amp; e.ExitCode() == 1 </span>{
-                <span class="cov4" title="11">return nil, nil // Unborn branch.
+                <span class="cov5" title="11">return nil, nil // Unborn branch.
 </span>        }
-        <span class="cov5" title="13">return head, err</span>
+        <span class="cov4" title="8">return head, err</span>
 }
 
 // Push delivers committed changes to the configured remote.
 func (g *Git) Push(ctx context.Context) error {
-        <span class="cov5" title="14">if g.remote == "" </span>{
-                <span class="cov4" title="7">return nil
+        <span class="cov5" title="16">if g.remote == "" </span>{
+                <span class="cov4" title="9">return nil
 </span>        }
         <span class="cov4" title="7">head, err := g.head(ctx)
         if err != nil || len(head) == 0 </span>{
@@ -2315,17 +2328,17 @@ func (g *Git) Push(ctx context.Context) error {
 </span>        }
         <span class="cov4" title="7">_, err = g.git(ctx, nil, "push", "origin", strings.TrimSpace(string(head))+":"+branch)
         if err == nil </span>{
-                <span class="cov3" title="6">lastPush.SetToCurrentTime()
+                <span class="cov4" title="6">lastPush.SetToCurrentTime()
 </span>        }
         <span class="cov4" title="7">return err</span>
 }
 
 // Flush completes one-shot delivery, including commits left by an earlier process.
 func (g *Git) Flush(ctx context.Context) error {
-        <span class="cov4" title="8">if _, err := g.Commit(ctx); err != nil </span>{
+        <span class="cov5" title="10">if _, err := g.Commit(ctx); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov4" title="8">return g.Push(ctx)</span>
+        <span class="cov5" title="10">return g.Push(ctx)</span>
 }
 
 // Migrate records layout changes in a separate commit.
@@ -2384,7 +2397,7 @@ func batchAt(ctx context.Context, interval time.Duration, commit func()) {
         <span class="cov2" title="2">timer := time.NewTimer(interval)
         defer timer.Stop()
         for </span>{
-                <span class="cov3" title="6">select </span>{
+                <span class="cov4" title="6">select </span>{
                 case &lt;-ctx.Done():
                         <span class="cov2" title="2">return</span>
                 case &lt;-timer.C:
@@ -2435,7 +2448,7 @@ var (
 )
 
 func observeSave(operation string, start time.Time) {
-        <span class="cov10" title="44">saveDuration.WithLabelValues(operation).Observe(time.Since(start).Seconds())
+        <span class="cov10" title="50">saveDuration.WithLabelValues(operation).Observe(time.Since(start).Seconds())
 </span>}
 </pre>
 		
@@ -2496,9 +2509,9 @@ func (f *Files) Migrate(ctx context.Context) error {
 }
 
 func (f *Files) resumeMove() error {
-        <span class="cov10" title="48">data, err := f.read(moveJournal)
+        <span class="cov10" title="53">data, err := f.read(moveJournal)
         if errors.Is(err, fs.ErrNotExist) </span>{
-                <span class="cov9" title="46">return nil
+                <span class="cov9" title="51">return nil
 </span>        }
         <span class="cov2" title="2">if err != nil </span>{
                 <span class="cov0" title="0">return err
