@@ -106,9 +106,10 @@ credentials through SSH or an HTTPS credential helper. Keep URLs free of tokens.
 --help` for the full flag reference. [Sample configuration](assets/katafygio.yaml)
 
 Install a binary from GitHub Releases or the Homebrew tap with `brew install
-bpineau/tap/katafygio`. The release workflow publishes container images to GHCR. Docker Hub and
-Quay carry the historical images. The Helm chart supports a persistent volume, restricted RBAC
-and existing authentication Secrets. [Releases](https://github.com/bpineau/katafygio/releases) ·
+bpineau/tap/katafygio`. The [Homebrew tap](https://github.com/bpineau/homebrew-tap) tracks
+published stable releases and tests its bottles on macOS and Linux. The release workflow
+publishes container images to GHCR. Docker Hub and Quay carry the historical images. The Helm
+chart supports a persistent volume, restricted RBAC and existing authentication Secrets. [Releases](https://github.com/bpineau/katafygio/releases) ·
 [Helm chart](assets/helm-chart/katafygio/README.md)
 
 Set `--healthcheck-port` to expose `/healthz`, `/readyz` and Prometheus metrics at `/metrics`.
