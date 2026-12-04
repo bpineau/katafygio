@@ -25,7 +25,7 @@ lint:
 verify: lint
 	go mod tidy -diff
 	go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-	shellcheck .github/*.sh assets/*.sh
+	shellcheck assets/*.sh
 
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

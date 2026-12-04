@@ -119,8 +119,6 @@ jobs:
           sha256sum --check checksums.txt
           dpkg-deb --contents ./*amd64.deb > deb-contents.txt
           grep -Fq '/usr/share/man/man8/katafygio.8.gz' deb-contents.txt
-          ../.github/brew-formula.sh "$(jq -er .version metadata.json)" checksums.txt > katafygio.rb
-          ruby -c katafygio.rb
 
   required:
     name: Build and test
