@@ -8,7 +8,7 @@ Expand the name of the chart.
 
 {{/*
 Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
+Some Kubernetes resources require DNS labels of at most 63 characters.
 If release name contains chart name it will be used as a full name.
 */}}
 {{- define "katafygio.fullname" -}}
@@ -52,5 +52,5 @@ The standard labels are frequently used in metadata.
 app: {{ template "katafygio.name" . }}
 heritage: {{ .Release.Service | quote }}
 release: {{ .Release.Name | quote }}
-chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+chart: {{ include "katafygio.chart" . }}
 {{- end -}}

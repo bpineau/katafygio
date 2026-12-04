@@ -1,112 +1,142 @@
+// Package cmd configures and runs the Katafygio command.
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"regexp"
-	"syscall"
+	"strings"
 
-	"github.com/spf13/afero"
-	"github.com/spf13/cobra"
+	"github.com/go-logr/logr"
+	"k8s.io/apimachinery/pkg/labels"
+	_ "k8s.io/client-go/plugin/pkg/client/auth"
+	"k8s.io/client-go/tools/clientcmd"
+	api "k8s.io/client-go/tools/clientcmd/api"
+	"k8s.io/client-go/util/flowcontrol"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 
-	"github.com/bpineau/katafygio/pkg/client"
-	"github.com/bpineau/katafygio/pkg/controller"
-	"github.com/bpineau/katafygio/pkg/event"
-	"github.com/bpineau/katafygio/pkg/health"
-	"github.com/bpineau/katafygio/pkg/log"
-	"github.com/bpineau/katafygio/pkg/observer"
-	"github.com/bpineau/katafygio/pkg/recorder"
-	"github.com/bpineau/katafygio/pkg/store/git"
+	"github.com/bpineau/katafygio/internal/archive"
+	"github.com/bpineau/katafygio/internal/controller"
+	"github.com/bpineau/katafygio/internal/output"
 )
 
-const appName = "katafygio"
-
-var (
-	restcfg client.Interface
-	appFs   = afero.NewOsFs()
-
-	// RootCmd is our main entry point, launching runE()
-	RootCmd = &cobra.Command{
-		Use:   appName,
-		Short: "Backup Kubernetes cluster as yaml files",
-		Long: "Backup Kubernetes cluster as yaml files in a git repository.\n" +
-			"--exclude-kind (-x), --exclude-object (-y) and --exclude-namespaces (-z)\n" +
-			"may be specified several times, or once with several comma separated values.",
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		PreRun:        bindConf,
-		RunE:          runE,
+func (o *options) run(ctx context.Context) error {
+	if o.interval <= 0 || o.timeout <= 0 {
+		return errors.New("commit interval and Git timeout must be positive")
 	}
-)
-
-func runE(cmd *cobra.Command, args []string) (err error) {
-	logger, err := log.New(logLevel, logServer, logOutput)
+	if o.port < 0 || o.port > 65535 {
+		return errors.New("probe port must be between 0 and 65535")
+	}
+	if o.namespace != "" && len(o.ExcludeNamespaces) > 0 {
+		return errors.New("--namespace and --exclude-namespaces are mutually exclusive")
+	}
+	if err := output.ValidateRemote(o.remote); err != nil {
+		return err
+	}
+	p, err := archive.NewPolicy(o.Rules)
 	if err != nil {
-		return fmt.Errorf("failed to create a logger: %v", err)
+		return err
 	}
-	logger.Info(appName, " starting")
-
-	if restcfg == nil {
-		restcfg, err = client.New(apiServer, context, kubeConf)
-		if err != nil {
-			return fmt.Errorf("failed to create a client: %v", err)
+	selector, err := labels.Parse(o.filter)
+	if err != nil {
+		return fmt.Errorf("invalid label selector: %w", err)
+	}
+	if err = o.configureLogs(); err != nil {
+		return err
+	}
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	rules.ExplicitPath = o.kubeconfig
+	overrides := &clientcmd.ConfigOverrides{
+		CurrentContext: o.kubeContext,
+		ClusterInfo:    api.Cluster{Server: o.apiServer},
+	}
+	loading := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
+	cfg, err := loading.ClientConfig()
+	if err != nil {
+		return err
+	}
+	// Discovery, direct lists and all informers share one API request budget.
+	cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(20, 40)
+	cfg.UserAgent = "katafygio/" + version
+	cluster, err := controller.New(cfg, p, o.namespace, selector.String())
+	if err != nil {
+		return err
+	}
+	cluster.Preview = o.dryRun
+	id, err := cluster.Identity(ctx)
+	if err != nil {
+		return err
+	}
+	opts := output.Options{
+		Directory:   o.directory,
+		Source:      id,
+		Scope:       p.Scope(o.namespace, selector.String()),
+		DryRun:      o.dryRun,
+		Adopt:       o.adopt,
+		AcceptScope: o.acceptScope,
+	}
+	var sink interface {
+		archive.Sink
+		Close()
+	}
+	var publish manager.Runnable
+	if o.noGit || o.dryRun {
+		sink, err = output.Open(opts)
+	} else {
+		git, openErr := output.OpenGit(ctx, opts, o.remote, o.timeout)
+		if openErr != nil {
+			return openErr
 		}
-	}
-
-	err = appFs.MkdirAll(filepath.Clean(localDir), 0700)
-	if err != nil {
-		return fmt.Errorf("can't create directory %s: %v", localDir, err)
-	}
-
-	http := health.New(logger, healthP).Start()
-
-	var repo *git.Store
-	if !noGit {
-		repo, err = git.New(logger, dryRun, localDir, gitURL, gitTimeout).Start()
+		sink = git
+		publish = manager.RunnableFunc(
+			func(ctx context.Context) error { return git.Run(ctx, o.interval) },
+		)
 	}
 	if err != nil {
-		return fmt.Errorf("failed to start git repo handler: %v", err)
+		return err
 	}
-
-	exclnsre := make([]*regexp.Regexp, 0, len(exclnamespaces))
-	for _, ns := range exclnamespaces {
-		exclnsre = append(exclnsre, regexp.MustCompile(ns))
+	defer sink.Close()
+	if o.migrate {
+		migrator, ok := sink.(interface{ Migrate(context.Context) error })
+		if !ok {
+			return errors.New("destination has no file layout")
+		}
+		return migrator.Migrate(ctx)
 	}
-
-	exclusions := &controller.Exclusions{
-		Names:      exclobj,
-		Namespaces: exclnsre,
-		NoOwnerRef: noOwnerRef,
+	if o.dump || o.dryRun {
+		if err := cluster.Dump(ctx, sink); err != nil {
+			return err
+		}
+		if preview, ok := sink.(interface{ Summary() map[string]int }); o.dryRun && ok {
+			slog.Info("preview complete", "changes", preview.Summary())
+		}
+		return nil
 	}
-
-	evts := event.New()
-	fact := controller.NewFactory(logger, selector, resyncInt, exclusions)
-	reco := recorder.New(logger, evts, localDir, resyncInt*2, dryRun).Start()
-	obsv := observer.New(logger, restcfg, evts, fact, exclkind, namespace).Start()
-
-	logger.Info(appName, " started")
-	sigterm := make(chan os.Signal, 1)
-	signal.Notify(sigterm, syscall.SIGTERM)
-	signal.Notify(sigterm, syscall.SIGINT)
-	if !dumpMode {
-		<-sigterm
-	}
-
-	logger.Info(appName, " stopping")
-	obsv.Stop()
-	reco.Stop()
-	http.Stop()
-	if !noGit {
-		repo.Stop()
-	}
-	logger.Info(appName, " stopped")
-
-	return nil
+	return cluster.Run(ctx, cfg, sink, o.port, publish)
 }
 
-// Execute adds all child commands to the root command and sets their flags.
-func Execute() error {
-	return RootCmd.Execute()
+func (o *options) configureLogs() error {
+	var level slog.Level
+	if strings.EqualFold(o.logLevel, "warning") {
+		o.logLevel = "warn"
+	}
+	if err := level.UnmarshalText([]byte(o.logLevel)); err != nil {
+		return err
+	}
+	stream := os.Stderr
+	switch o.logOutput {
+	case "stdout":
+		stream = os.Stdout
+	case "stderr":
+	default:
+		return fmt.Errorf("unknown log output %q", o.logOutput)
+	}
+	h := slog.NewJSONHandler(stream, &slog.HandlerOptions{Level: level})
+	slog.SetDefault(slog.New(h))
+	// controller-runtime accepts a logr.Logger and shares the same JSON handler.
+	ctrl.SetLogger(logr.FromSlogHandler(h))
+	return nil
 }

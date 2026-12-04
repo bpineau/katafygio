@@ -1,47 +1,56 @@
-GOLANGCI_VERSION=1.33.0
-export GO111MODULE := on
+CHART = assets/helm-chart/katafygio
+IMAGE ?= katafygio:e2e
+VERSION ?= $(shell git describe --tags --always --dirty)
+LDFLAGS = -s -w -X github.com/bpineau/katafygio/cmd.version=$(VERSION)
 
+.PHONY: all build install man fmt lint verify vulncheck test coverage e2e chart snapshot clean
 all: build
 
-ifndef $(GOPATH)
-    GOPATH=$(shell go env GOPATH)
-    export GOPATH
-endif
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o katafygio .
 
-${GOPATH}/bin/golangci-lint:
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | \
-		sh -s -- -b ${GOPATH}/bin v${GOLANGCI_VERSION}
-
-${GOPATH}/bin/goveralls:
-	GO111MODULE=off go get github.com/mattn/goveralls
-
-tools: ${GOPATH}/bin/golangci-lint ${GOPATH}/bin/goveralls
+install:
+	CGO_ENABLED=0 go install -trimpath -ldflags '$(LDFLAGS)' .
 
 man:
 	go run assets/manpage.go
 
-build:
-	env CGO_ENABLED=0 go build
+fmt:
+	golangci-lint fmt
 
-install:
-	env CGO_ENABLED=0 go install
+lint:
+	go vet -tags=manpage ./...
+	golangci-lint run --timeout=10m ./...
 
-clean:
-	rm -rf dist/ profile.cov katafygio katafygio.8.gz
-	go clean
+verify: lint
+	go mod tidy -diff
+	go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+	shellcheck .github/*.sh assets/*.sh
 
-e2e: build
-	kubectl version
-	go test -count=1 -v assets/e2e_test.go
+vulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
 test:
-	go test -covermode atomic -coverprofile=profile.cov ./...
+	go test -race -timeout 10m -coverpkg=./... -covermode=atomic -coverprofile=profile.cov ./...
 
-lint: ${GOPATH}/bin/golangci-lint
-	${GOPATH}/bin/golangci-lint run --timeout 5m \
-	  -E gofmt,golint,unconvert,dupl,goimports,maligned,stylecheck # extra linters
+coverage: test
+	go tool cover -html=profile.cov -o coverage.html
+	@awk 'NR > 1 && !seen[$$1]++ { total += $$2 } \
+		NR > 1 && $$3 > 0 && !covered[$$1]++ { hit += $$2 } \
+		END { pct = total ? 100 * hit / total : 0; \
+		printf "Statement coverage: %.2f%% (minimum 80%%)\n", pct; \
+		exit (pct < 80) }' profile.cov
 
-coverall: ${GOPATH}/bin/goveralls
-	${GOPATH}/bin/goveralls -coverprofile=profile.cov -service=github
+chart:
+	helm lint --strict $(CHART)
+	bash assets/chart_test.sh
 
-.PHONY: tools man build install clean e2e test lint coverall
+e2e: chart
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+	IMAGE=$(IMAGE) bash assets/e2e.sh
+
+snapshot:
+	goreleaser release --snapshot --clean
+
+clean:
+	rm -rf dist/ profile.cov coverage.html katafygio katafygio.8.gz

@@ -1,0 +1,74 @@
+name: Publish to GitHub Pages
+on:
+  workflow_call:
+    inputs:
+      content:
+        description: Publish the release chart or the tested master coverage report
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: pages-${{ inputs.content }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.content == 'coverage'
+        with:
+          name: coverage
+          path: report
+      - name: Stage coverage for the current master commit
+        if: inputs.content == 'coverage'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')
+          if [[ $head == "$GITHUB_SHA" ]]; then
+            mkdir -p pages/coverage
+            cp report/coverage.html pages/coverage/index.html
+            git -C pages add coverage/index.html
+          fi
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        if: inputs.content == 'chart'
+        with:
+          version: v4.3.2
+      - name: Stage chart and merge it into the existing index
+        if: inputs.content == 'chart'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! -f "pages/katafygio-$version.tgz" ]]; then
+            helm package assets/helm-chart/katafygio --version "$version" \
+              --app-version "$version" --destination pages
+            helm repo index pages --url https://bpineau.github.io/katafygio --merge pages/index.yaml
+            git -C pages add "katafygio-$version.tgz" index.yaml
+          fi
+      - name: Publish staged changes and rebuild the Pages site
+        working-directory: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTENT: ${{ inputs.content }}
+        run: |
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Publish $CONTENT for $GITHUB_REF_NAME ($GITHUB_SHA)"
+            # Chart and coverage publications update disjoint paths on the same branch.
+            if ! git push origin HEAD:gh-pages; then
+              git pull --rebase origin gh-pages
+              git push origin HEAD:gh-pages
+            fi
+          fi
+          # A branch push by GITHUB_TOKEN does not trigger a Pages build.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

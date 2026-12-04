@@ -1,122 +1,184 @@
+{{- if ne (int .Values.replicaCount) 1 }}
+{{- fail "one writer is required per archive; replicaCount must be 1" }}
+{{- end }}
+{{- if or .Values.gitSshKey .Values.gitSshConfig }}
+{{- fail "replace gitSshKey and gitSshConfig with a gitSshSecret containing id_key and known_hosts" }}
+{{- end }}
+{{- $hasUserInfo := regexMatch "(?i)^[a-z][a-z0-9+.-]*://[^/?#]*@" .Values.gitUrl }}
+{{- $sshUser := regexMatch "^ssh://[a-zA-Z0-9_.-]+@[^/@?#]+(/[^?#]*)?$" .Values.gitUrl }}
+{{- if or (and $hasUserInfo (not $sshUser)) (regexMatch "[?#]" .Values.gitUrl) }}
+{{- fail "gitUrl must be credential-free; use gitHttpsSecret or gitSshSecret for authentication" }}
+{{- end }}
+{{- if and .Values.gitHttpsSecret .Values.gitSshSecret }}
+{{- fail "choose one Git authentication Secret" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ template "katafygio.fullname" . }}
+  name: {{ include "katafygio.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-{{ include "katafygio.labels.standard" . | indent 4 }}
+    {{- include "katafygio.labels.standard" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: {{ template "katafygio.name" . }}
+      app: {{ include "katafygio.name" . }}
       release: {{ .Release.Name }}
   template:
     metadata:
       labels:
-{{ include "katafygio.labels.standard" . | indent 8 }}
+        {{- include "katafygio.labels.standard" . | nindent 8 }}
     spec:
+      serviceAccountName: {{ include "katafygio.serviceAccountName" . }}
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
         fsGroup: 65534
-      serviceAccountName: {{ template "katafygio.serviceAccountName" . }}
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        - name: katafygio
+          {{- $appTag := printf "v%s" .Chart.AppVersion | replace "+" "_" }}
+          {{- $tag := .Values.image.tag | default $appTag }}
+          image: {{ printf "%s:%s" .Values.image.repository $tag | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           args:
-            - --local-dir={{ .Values.localDir }}
+            - {{ printf "--local-dir=%s" .Values.localDir | quote }}
             - --healthcheck-port={{ .Values.healthcheckPort }}
-          {{- if .Values.gitTimeout }}
-            - --git-timeout={{ .Values.gitTimeout }}
-          {{- end }}
-          {{- if .Values.gitUrl }}
-            - --git-url={{ .Values.gitUrl }}
-          {{- end }}
-          {{- if .Values.filter }}
-            - --filter={{ .Values.filter }}
-          {{- end }}
-          {{- if .Values.logLevel }}
-            - --log-level={{ .Values.logLevel }}
-          {{- end }}
-          {{- if .Values.logOutput }}
-            - --log-output={{ .Values.logOutput }}
-          {{- end }}
-          {{- if .Values.logServer }}
-            - --log-server={{ .Values.logServer }}
-          {{- end }}
-          {{- if .Values.resyncInterval }}
-            - --resync-interval={{ .Values.resyncInterval }}
-          {{- end }}
-          {{- if .Values.noGit }}
+            {{- range $flag, $value := dict
+                "commit-interval" .Values.commitInterval
+                "filter" .Values.filter
+                "git-timeout" .Values.gitTimeout
+                "log-level" .Values.logLevel
+                "log-output" .Values.logOutput
+                "namespace" .Values.namespace
+                "profile" .Values.profile }}
+            {{- with $value }}
+            - {{ printf "--%s=%s" $flag . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.noGit }}
             - --no-git
-          {{- end }}
-          {{- if .Values.excludeKind }}
-            {{- range .Values.excludeKind }}
-            - --exclude-kind={{ . }}
             {{- end }}
-          {{- end }}
-          {{- if .Values.excludeObject }}
-            {{- range .Values.excludeObject }}
-            - --exclude-object={{ . }}
+            {{- if .Values.adoptExisting }}
+            - --adopt-existing
             {{- end }}
-          {{- end }}
-          {{- if .Values.excludeNamespaces }}
-            {{- range .Values.excludeNamespaces }}
-            - --exclude-namespaces={{ . }}
+            {{- if .Values.acceptScopeChange }}
+            - --accept-scope-change
             {{- end }}
-          {{- end }}
-          {{- if .Values.excludeHavingOwnerRef }}
-            - --exclude-having-owner-ref
-          {{- end }}
+            {{- if .Values.excludeHelmReleases }}
+            - --exclude-helm-releases
+            {{- end }}
+            {{- if .Values.includeSecrets }}
+            - --include-secrets
+            {{- end }}
+            {{- if ne .Values.excludeHavingOwnerRef nil }}
+            - --exclude-having-owner-ref={{ .Values.excludeHavingOwnerRef }}
+            {{- end }}
+            {{- range $flag, $items := dict
+                "exclude-kind" .Values.excludeKind
+                "exclude-namespaces" .Values.excludeNamespaces
+                "exclude-object" .Values.excludeObject
+                "include-kind" .Values.includeKind
+                "only-kind" .Values.onlyKind }}
+            {{- range $items }}
+            - {{ printf "--%s=%s" $flag . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range compact (list .Values.gitSshSecret .Values.gitHttpsSecret) }}
+            - {{ printf "--exclude-object=secret:%s/%s" $.Release.Namespace . | quote }}
+            {{- end }}
+          env:
+            # Kubelet can mount a root-owned PVC with writable fsGroup permissions.
+            - {name: GIT_CONFIG_COUNT, value: "1"}
+            - {name: GIT_CONFIG_KEY_0, value: safe.directory}
+            - name: GIT_CONFIG_VALUE_0
+              value: {{ .Values.localDir | quote }}
+            {{- if .Values.gitUrl }}
+            - name: KF_GIT_URL
+              value: {{ .Values.gitUrl | quote }}
+            {{- end }}
+            {{- if .Values.gitSshSecret }}
+            - name: GIT_SSH_COMMAND
+              value: >-
+                ssh -F /dev/null -i /var/run/katafygio/ssh/id_key
+                -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes
+                -o UserKnownHostsFile=/var/run/katafygio/ssh/known_hosts
+            {{- end }}
+            {{- if .Values.gitHttpsSecret }}
+            - {name: HOME, value: /var/run/katafygio/https}
+            {{- end }}
           ports:
-            - name: http
-              containerPort: {{ .Values.healthcheckPort }}
-              protocol: TCP
+            - {name: http, containerPort: {{ .Values.healthcheckPort }}, protocol: TCP}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            {{- toYaml .Values.probesDelays.startup | nindent 12 }}
           livenessProbe:
-{{ toYaml .Values.probesDelays.liveness | indent 12 }}
-            httpGet:
-              path: /health
-              port: http
+            httpGet: {path: /healthz, port: http}
+            {{- toYaml .Values.probesDelays.liveness | nindent 12 }}
           readinessProbe:
-{{ toYaml .Values.probesDelays.readiness | indent 12 }}
-            httpGet:
-              path: /health
-              port: http
-          volumeMounts:
-            - name: {{ template "katafygio.fullname" . }}-data
-              mountPath: {{ .Values.localDir }}
-          {{- if and .Values.gitSshKey .Values.gitUrl }}
-            - name: katafygio-gitssh
-              mountPath: "/.ssh"
-              readOnly: true
-          {{- end }}
+            httpGet: {path: /readyz, port: http}
+            {{- toYaml .Values.probesDelays.readiness | nindent 12 }}
           resources:
-{{ toYaml .Values.resources | indent 12 }}
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.localDir | quote }}
+              {{- with .Values.persistence.subPath }}
+              subPath: {{ . | quote }}
+              {{- end }}
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.gitSshSecret }}
+            - {name: ssh, mountPath: /var/run/katafygio/ssh, readOnly: true}
+            {{- end }}
+            {{- if .Values.gitHttpsSecret }}
+            - {name: https, mountPath: /var/run/katafygio/https, readOnly: true}
+            {{- end }}
       volumes:
-        {{- if and .Values.gitSshKey .Values.gitUrl }}
-        - name: katafygio-gitssh
-          secret:
-            secretName: {{ template "katafygio.fullname" . }}
-            defaultMode: 256
-        {{- end }}
-        - name: {{ template "katafygio.fullname" . }}-data
-        {{- if .Values.persistence.enabled }}
+        - name: data
+          {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ .Values.persistence.existingClaim | default (include "katafygio.fullname" .) }}
-        {{- else }}
+            {{- $name := include "katafygio.fullname" . }}
+            claimName: {{ .Values.persistence.existingClaim | default $name }}
+          {{- else }}
           emptyDir: {}
-        {{- end -}}
-    {{- with .Values.nodeSelector }}
+          {{- end }}
+        - {name: tmp, emptyDir: {}}
+        {{- if .Values.gitSshSecret }}
+        - name: ssh
+          secret:
+            secretName: {{ .Values.gitSshSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: id_key, path: id_key}
+              - {key: known_hosts, path: known_hosts}
+        {{- end }}
+        {{- if .Values.gitHttpsSecret }}
+        - name: https
+          secret:
+            secretName: {{ .Values.gitHttpsSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: .netrc, path: .netrc}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
       nodeSelector:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- with .Values.affinity }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
       affinity:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- with .Values.tolerations }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
       tolerations:
-{{ toYaml . | indent 8 }}
-    {{- end }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

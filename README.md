@@ -1,130 +1,146 @@
-# katafygio
+# Katafygio
 
-[![Build Status](https://github.com/bpineau/katafygio/workflows/CI/badge.svg)](https://github.com/bpineau/katafygio/actions)
-[![Coverage Status](https://coveralls.io/repos/github/bpineau/katafygio/badge.svg?branch=master)](https://coveralls.io/github/bpineau/katafygio?branch=master)
-[![Go Report Card](https://goreportcard.com/badge/github.com/bpineau/katafygio)](https://goreportcard.com/report/github.com/bpineau/katafygio)
+[![CI][ci-badge]][ci]
 
-**katafygio** discovers Kubernetes objects (deployments, services, ...),
-and continuously save them as yaml files in a git repository.
-This provides real time, continuous backups, and keeps detailled changes history.
+[ci-badge]: https://github.com/bpineau/katafygio/actions/workflows/ci.yml/badge.svg
+[ci]: https://github.com/bpineau/katafygio/actions/workflows/ci.yml
 
-## Usage
+Katafygio watches Kubernetes configuration and saves human-readable YAML as objects change. It
+discovers new resource types, including CRDs installed while it is running. It can keep files on
+disk, commit them to a local repository, or push them to a remote using native Git.
 
-To dump the cluster content once and exit:
-```bash
-katafygio --no-git --dump-only --local-dir /tmp/clusterdump/
+## Quick start
+
+Preview a cluster, take a one-time filesystem snapshot, or continuously publish a namespace. Use
+a separate directory for each archive.
+
+```sh
+katafygio --context kind-katafygio --dry-run --local-dir ./preview
+katafygio --context kind-katafygio --dump-only --no-git --local-dir ./snapshot
+katafygio --context engineering --namespace payments --local-dir ./payments \
+  --git-url ssh://git@git.example.org/platform/payments.git --commit-interval 5m
 ```
 
-To create a local git repository and continuously save the cluster content:
-```bash
-katafygio --local-dir /tmp/clusterdump/
+Continuous mode writes files as changes are reconciled. The first automatic commit is due one
+interval after startup. New events do not postpone it. Each commit contains the net changes
+since the previous batch. An idle interval or a fully reverted change produces no commit. The
+default interval is 10s. Rapid intermediate states may coalesce. A remote outage leaves commits
+in the local repository and delivery retries independently. A rejected non-fast-forward push
+requires the operator to resolve the divergence.
+
+Use a persistent directory and one writer per archive. On shutdown a pending interval stays in
+the worktree until the next run. A one-time Git dump commits and, if configured, pushes before
+returning success. A partial dump exits with an error. Volume contents are outside the archive.
+
+## What gets archived
+
+The default `quiet` profile omits these resources before opening a watch:
+
+- Events, Leases and LeaseCandidates.
+- Endpoints, EndpointSlices, ReplicaSets and ControllerRevisions.
+- VolumeAttachments, CSIStorageCapacities and ResourceSlices.
+- Pod and Node usage from `metrics.k8s.io`.
+
+These rules apply to the built-in API groups. A CRD named `events` in another group remains
+eligible. Use `--include-kind endpoints` to capture manually managed Endpoints. The CLI lists
+the qualified defaults under `--exclude-kind` in `--help`.
+
+Standalone Pods are included. Objects with an owner reference are skipped unless you set
+`--exclude-having-owner-ref=false`. Core Secrets require `--include-secrets`, including Secrets
+that store Helm releases.
+
+The archive retains ConfigMap data, RBAC rules, labels, finalizers and user annotations. It
+omits status, API bookkeeping, lifecycle timestamps and kubectl's last-applied configuration. On
+the relevant built-in kinds it also omits leader-election records, endpoint update timestamps,
+Deployment revision and replica counters, and volume binding annotations written by controllers.
+Configuration that drives behavior, such as a selected storage node or a rollout restart, is
+retained.
+
+Use `--only-kind` for an allowlist that matches a restricted service account. Resource rules
+accept a plural, singular, kind, short name or a qualified name such as `deployments.apps`. An
+explicit `--exclude-kind` takes precedence. Further limit selection with `--namespace`, a
+server-side `--filter` label selector, `--exclude-namespaces` regexes or `--exclude-object
+configmap:kube-system/leader-elector`. Use `--exclude-helm-releases` for Helm releases stored in
+ConfigMaps. Other Helm-managed objects stay eligible. Namespace mode omits cluster-scoped
+resources. Use `--dry-run` to see per-resource selection counts and a sample of pending file
+changes against a local archive.
+
+Katafygio lists and watches through controller-runtime. Initial sync is bounded across resource
+types. Reconciliation reads current objects from the informer cache. Reconnects, discovery and
+informer resync are internal. A missing API, including a CRD removed while Katafygio is stopped,
+leaves its saved manifests in place. If that API returns, a successful initial list reconciles
+the saved keys with the new contents.
+
+## Layout and migration
+
+A namespaced ConfigMap named `settings` in `payments` is written to
+`namespaces/payments/core/configmaps/settings.yaml`. Cluster-scoped resources use
+`cluster/<group>/<resource>/<name>.yaml`. Names with special characters are encoded. The
+`.katafygio` directory records the source identity and individual file ownership. Keep it with
+the manifests when moving or cloning the archive. Only owned paths participate in cleanup and
+commits.
+
+For a v0.8 archive, first run a preview on a copy of the old worktree. Review the proposed paths
+and exclusions, then use `--adopt-existing` to retain matching legacy filenames. Each adopted
+manifest must identify the expected group, kind, namespace and name. Old files for objects no
+longer present remain unowned. After adoption, run `--dry-run --migrate-layout` to preview
+renames, then `--migrate-layout` to record the layout change in a separate commit. Supply the
+same selection and directory on both commands. When an existing archive's selection changes,
+preview the result before passing `--accept-scope-change`. A destination bound to another source
+is rejected. Identity comes from the source namespace UID (kube-system in cluster mode), with
+the namespace's kube-root-ca.crt ConfigMap UID as a fallback for restricted accounts.
+
+`--profile legacy` restores the broad historical resource and owner selection. Secret payloads
+always require explicit opt-in. The old Helm chart also excluded ReplicaSets, Endpoints and
+Events. Remove the obsolete informer resync option from scripts, environment and values. Logs
+are structured JSON on stdout or stderr. Replace syslog configuration with your deployment's log
+forwarding.
+
+## Configuration and installation
+
+Flags override `KF_*` environment variables, which override the YAML configuration. For example,
+`KF_COMMIT_INTERVAL=5m` corresponds to `commit-interval: 5m`. Supply a file with `--config`.
+Kubernetes authentication supports in-cluster credentials, `KUBECONFIG`, `--kubeconfig` (alias
+`--kube-config`), `--context` and credential exec plugins available on the host. Configure Git
+credentials through SSH or an HTTPS credential helper. Keep URLs free of tokens. Run `katafygio
+--help` for the full flag reference. [Sample configuration](assets/katafygio.yaml)
+
+Install a binary from GitHub Releases or the Homebrew tap with `brew install
+bpineau/tap/katafygio`. The release workflow publishes container images to GHCR. Docker Hub and
+Quay carry the historical images. The Helm chart supports a persistent volume, restricted RBAC
+and existing authentication Secrets. [Releases](https://github.com/bpineau/katafygio/releases) ·
+[Helm chart](assets/helm-chart/katafygio/README.md)
+
+Set `--healthcheck-port` to expose `/healthz`, `/readyz` and Prometheus metrics at `/metrics`.
+Readiness reports discovery and initial informer synchronization. Use
+`katafygio_yaml_encodes_total` and `katafygio_file_writes_total` to check whether cluster
+activity reaches storage. Metrics also report storage latency, informer registration failures by
+resource, and the last successful commit and push. The legacy `/health` URL remains available.
+
+## Development
+
+Install Go 1.27 or newer, golangci-lint v2.15.0 and ShellCheck to run the same checks as CI.
+
+```sh
+make verify       # Go vet, lint, formatting, module consistency, workflows and shell scripts
+make coverage     # race tests, 80% statement coverage gate and coverage.html
+make vulncheck    # known vulnerabilities reachable from application code
+make e2e          # isolated kind cluster, Helm deployment and Git over SSH
 ```
 
-To continuously push changes to a remote git repository:
-```bash
-katafygio --git-url https://user:token@github.com/myorg/myrepos.git --local-dir /tmp/clusterdump/
+Set `KUBEBUILDER_ASSETS` to an envtest directory containing a Kubernetes 1.37 API server and
+etcd to include the live CRD discovery tests. The end-to-end target requires Docker, kind,
+kubectl and Helm. To replay a burst of synthetic status updates, run:
+
+```sh
+go test -timeout 2m ./internal/archive -run '^$' -bench BenchmarkChurn -benchmem
 ```
 
-Filtering out irrelevant objects (esp. ReplicaSets and Pods) with `-w`, `-x`, `-y`
-and `-z` is useful to keep a concise git history.
+Pull requests include a downloadable HTML coverage report in their CI summary. Successful builds
+of `master` publish the [coverage report][coverage] on GitHub Pages.
 
-```bash
-# Filtering out objects having an owner reference (eg. managed pods or replicasets,
-# from Deployments, Daemonsets etc that we already archive), secrets (confidential),
-# events and nodes (irrelevant), helm secrets/configmap releases, and a configmap
-# named "leader-elector" that has low value and is causing commits churn:
+The controller passes normalized documents and stable keys to an archive sink. The filesystem
+sink owns YAML serialization and file ownership. The Git sink adds batching and remote delivery.
+Controller tests also use an in-memory sink.
 
-katafygio \
-  --local-dir /tmp/clusterdump/ \
-  --git-url https://user:token@github.com/myorg/myrepos.git \
-  --exclude-having-owner-ref \
-  --exclude-kind secrets,events,nodes,endpoints \
-  --exclude-object configmap:kube-system/leader-elector \
-  --filter 'owner!=helm'
-```
-
-You can also use the [docker image](https://hub.docker.com/r/bpineau/katafygio/).
-
-## CLI options
-
-```
-Backup Kubernetes cluster as yaml files in a git repository.
---exclude-kind (-x), --exclude-object (-y) and --exclude-namespaces (-z)
-may be specified several times, or once with several comma separated values.
-
-Usage:
-  katafygio [flags]
-  katafygio [command]
-
-Available Commands:
-  help        Help about any command
-  version     Print the version number
-
-Flags:
-  -s, --api-server string            Kubernetes api-server url
-  -c, --config string                Configuration file (default "/etc/katafygio/katafygio.yaml")
-  -q, --context string               Kubernetes configuration context
-  -d, --dry-run                      Dry-run mode: don't store anything
-  -m, --dump-only                    Dump mode: dump everything once and exit
-  -w, --exclude-having-owner-ref     Exclude all objects having an Owner Reference
-  -x, --exclude-kind strings         Ressource kind to exclude. Eg. 'deployment'
-  -z, --exclude-namespaces strings   Namespaces to exclude. Eg. 'temp.*' as regexes. This collects all namespaces and then filters them. Don't use it with the namespace flag.
-  -y, --exclude-object strings       Object to exclude. Eg. 'configmap:kube-system/kube-dns'
-  -l, --filter string                Label selector. Select only objects matching the label
-  -t, --git-timeout duration         Git operations timeout (default 5m0s)
-  -g, --git-url string               Git repository URL
-  -p, --healthcheck-port int         Port for answering healthchecks on /health url
-  -h, --help                         help for katafygio
-  -k, --kube-config string           Kubernetes configuration path
-  -e, --local-dir string             Where to dump yaml files (default "./kubernetes-backup")
-  -v, --log-level string             Log level (default "info")
-  -o, --log-output string            Log output (default "stderr")
-  -r, --log-server string            Log server (if using syslog)
-  -a, --namespace string             Only dump objects from this namespace
-  -n, --no-git                       Don't version with git
-  -i, --resync-interval int          Full resync interval in seconds (0 to disable) (default 900)
-```
-
-## Configuration file and env variables
-
-All settings can be passed by command line options, or environment variable, or in
-[a yaml configuration file](https://github.com/bpineau/katafygio/blob/master/assets/katafygio.yaml)
-The environment are the same as command line options, in uppercase, prefixed by "KF_", and with underscore instead of dashs. ie.:
-
-```
-export KF_GIT_URL=https://user:token@github.com/myorg/myrepos.git
-export KF_LOCAL_DIR=/tmp/clusterdump
-export KF_LOG_LEVEL=info
-export KF_EXCLUDE_KIND="pod ep rs clusterrole"
-
-# non-prefixed KUBECONFIG works the same as for kubectl
-export KUBECONFIG=/tmp/kconfig
-```
-
-## Installation
-
-You can find pre-built binaries in the [releases](https://github.com/bpineau/katafygio/releases) page,
-ready to run on your desktop or in a Kubernetes cluster.
-
-We also provide a docker image on [docker hub](https://hub.docker.com/r/bpineau/katafygio/)
-and on [quay.io](https://quay.io/bpineau/katafygio).
-
-On MacOS, you can use the brew formula:
-```bash
-brew install bpineau/tap/katafygio
-```
-
-You can also deploy with the provided [helm](https://helm.sh/) chart and/or repository:
-```shell
-helm repo add katafygio https://bpineau.github.io/katafygio
-helm repo update
-
-helm install kube-backups katafygio/katafygio
-```
-
-## See Also
-
-* [Heptio Velero](https://github.com/heptio/velero) does sophisticated clusters backups, including volumes
-* [Stash](https://github.com/appscode/stash) backups volumes
-* [etcd backup operator](https://github.com/coreos/etcd-operator) save etcd dumps (archived project)
-
+[coverage]: https://bpineau.github.io/katafygio/coverage/

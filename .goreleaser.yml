@@ -1,134 +1,53 @@
-# Goreleaser configuration to build and publish releases on new v* github tags
-# (via Github Actions, cf. .github/workflows/release.yml):
-# - Build (x86, x86_64, arm64) binaries for Linux, Windows and Mac
-# - Build deb and rpm packages
-# - Build docker images
-# - Publish Github releases (as draft, for manual confirmation)
-# - Publish docker images (to docker hub and quay.io)
-# - Publish homebrew formula (to https://github.com/bpineau/homebrew-tap)
-
-# Test changes to this file localy with:
-#   env HOMEBREW_TAP_GITHUB_TOKEN=fake goreleaser release --rm-dist --skip-publish --skip-sign --skip-validate
-# Verify goreleaser upgrades with (cf. https://goreleaser.com/deprecations/):
-#   goreleaser check
-
-builds:
-  - id: default
-    ldflags: -s -w -X github.com/bpineau/katafygio/cmd.version={{.Version}}
-    env:
-      - CGO_ENABLED=0
-      - GO111MODULE=on
-    goos:
-      - darwin
-      - linux
-      - windows
-    goarch:
-      - amd64
-      - arm
-      - arm64
-      - "386"
-    hooks:
-      post: make man
-  # need for "brews" publisher, that doesn't work with flat binaries (see "archives" below)
-  - id: macosx-tarball
-    ldflags: -s -w -X github.com/bpineau/katafygio/cmd.version={{.Version}}
-    env:
-      - CGO_ENABLED=0
-      - GO111MODULE=on
-    goos:
-      - darwin
-    goarch:
-      - amd64
-      # TODO will be supported in go 1.16 (see https://github.com/goreleaser/goreleaser/issues/1903)
-      #- arm64
-    hooks:
-      post: make man
+version: 2
 
 before:
   hooks:
-  - go mod download
+    - make man
 
-release:
-  # publish github releases as draft, so a human can check and validate
-  draft: true
+builds:
+  - id: katafygio
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64, "386", arm]
+    goarm: ["7"]
+    ignore:
+      - {goos: darwin, goarch: "386"}
+      - {goos: darwin, goarch: arm}
+      - {goos: windows, goarch: arm}
+    flags: [-trimpath]
+    ldflags: ["-s -w -X github.com/bpineau/katafygio/cmd.version={{ .Version }}"]
 
 archives:
-- id: katafygio
-  format: binary
-  builds: [default] # publish easy to curl flag files rather than tarballs
-- id: macosx-tarball
-  builds: [macosx-tarball] # for brews below (needs a tarball)
-
-changelog:
-  filters:
-    exclude:
-      - Merge
-
-dockers:
-  # TODO when stable, use "docker_manifest" to publish multi-arch images
-  - image_templates:
-    - "bpineau/katafygio:latest"
-    - "bpineau/katafygio:{{ .Tag }}"
-    - "bpineau/katafygio:v{{ .Major }}.{{ .Minor }}"
-    - "quay.io/bpineau/katafygio:latest"
-    - "quay.io/bpineau/katafygio:{{ .Tag }}"
-    - "quay.io/bpineau/katafygio:v{{ .Major }}.{{ .Minor }}"
-    goos: linux
-    goarch: amd64
-    builds: [default]
-    dockerfile: assets/Dockerfile.goreleaser
-    skip_push: false
-    build_flag_templates:
-    - "--pull"
-    - "--label=org.opencontainers.image.created={{.Date}}"
-    - "--label=org.opencontainers.image.title={{.ProjectName}}"
-    - "--label=org.opencontainers.image.revision={{.FullCommit}}"
-    - "--label=org.opencontainers.image.version={{.Version}}"
+  - id: binaries
+    formats: [binary]
+  - id: archives
+    formats: [tar.gz]
+    format_overrides:
+      - {goos: windows, formats: [zip]}
+    files: [LICENSE, README.md, katafygio.8.gz]
 
 nfpms:
--
-  file_name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Arch }}"
-  homepage: https://github.com/bpineau/katafygio
-  description: Discover and continuously backup Kubernetes objets as yaml files in git
-  maintainer: Benjamin Pineau <ben.pineau@gmail.com>
-  license: MIT
-  bindir: /usr/bin
-  vendor: Benjamin Pineau
-  formats:
-    - deb
-    - rpm
-  dependencies:
-    - git
-  config_files:
-    "./assets/katafygio.yaml": "/etc/katafygio/katafygio.yaml"
-  files:
-    "./katafygio.8.gz": "/usr/share/man/man8/katafygio.8.gz"
-  overrides:
-    rpm:
-      replacements:
-        amd64: x86_64
-        386: i686
-      file_name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
-    deb:
-      replacements:
-        386: i386
-      file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
-
-brews:
-  - name: katafygio
-    ids: [macosx-tarball] # because brews publisher doesn't accept flat binaries
-
-    tap:
-      owner: bpineau
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-
-    folder: Formula
-    homepage: "https://github.com/bpineau/katafygio"
-    description: Discover and continuously backup Kubernetes objets as yaml files in git
+  - package_name: katafygio
+    homepage: https://github.com/bpineau/katafygio
+    description: Continuously archive Kubernetes manifests in Git
+    maintainer: Benjamin Pineau <ben.pineau@gmail.com>
     license: MIT
-    skip_upload: false
+    formats: [deb, rpm]
+    overrides:
+      deb:
+        dependencies: [git, ca-certificates, openssh-client]
+      rpm:
+        dependencies: [git, ca-certificates, openssh-clients]
+    bindir: /usr/bin
+    contents:
+      - src: assets/katafygio.yaml
+        dst: /etc/katafygio/katafygio.yaml
+        type: config|noreplace
+      - src: katafygio.8.gz
+        dst: /usr/share/man/man8/katafygio.8.gz
 
-    test: |
-      system "#{bin}/katafygio version"
-
+checksum:
+  name_template: "checksums.txt"
+release:
+  draft: true
+  prerelease: auto

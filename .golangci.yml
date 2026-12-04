@@ -1,0 +1,28 @@
+version: '2'
+run:
+  build-tags: [manpage]
+linters:
+  enable:
+    - errorlint
+    - lll
+    - modernize
+    - revive
+  settings:
+    lll:
+      line-length: 100
+      tab-width: 8
+    govet:
+      enable: [shadow]
+    revive:
+      rules:
+        - name: package-comments
+        - name: error-strings
+        - name: exported
+        - name: error-return
+  exclusions:
+    generated: strict
+formatters:
+  enable: [goimports]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

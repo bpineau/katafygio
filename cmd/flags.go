@@ -1,131 +1,210 @@
 package cmd
 
 import (
-	"log"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+	"github.com/spf13/pflag"
+	"sigs.k8s.io/yaml"
+
+	"github.com/bpineau/katafygio/internal/archive"
 )
 
-var (
-	cfgFile        string
-	apiServer      string
-	context        string
-	namespace      string
-	exclnamespaces []string
-	kubeConf       string
-	dryRun         bool
-	dumpMode       bool
-	logLevel       string
-	logOutput      string
-	logServer      string
-	selector       string
-	localDir       string
-	gitURL         string
-	gitTimeout     time.Duration
-	healthP        int
-	resyncInt      int
-	exclkind       []string
-	exclobj        []string
-	noGit          bool
-	noOwnerRef     bool
-)
+type options struct {
+	migrate bool
+	archive.Rules
+	config, kubeconfig, kubeContext, apiServer string
+	namespace, filter, directory, remote       string
+	logLevel, logOutput                        string
+	noGit, dump, dryRun, adopt, acceptScope    bool
+	timeout, interval                          time.Duration
+	port                                       int
+}
 
-func bindPFlag(key string, cmd string) {
-	if err := viper.BindPFlag(key, RootCmd.PersistentFlags().Lookup(cmd)); err != nil {
-		log.Fatal("Failed to bind cli argument:", err)
+var version = "dev"
+
+// New returns the command with independent configuration and flags.
+func New() *cobra.Command {
+	o := &options{}
+	cmd := &cobra.Command{
+		Use:           "katafygio",
+		Short:         "Archive Kubernetes configuration as it changes",
+		Args:          cobra.NoArgs,
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := o.load(cmd.Flags()); err != nil {
+				return err
+			}
+			return o.run(cmd.Context())
+		},
 	}
+	cmd.AddCommand(&cobra.Command{
+		Use: "version", Short: "Print the version", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintln(c.OutOrStdout(), "katafygio version", version)
+			return err
+		},
+	})
+	f := cmd.Flags()
+	f.SetNormalizeFunc(func(_ *pflag.FlagSet, s string) pflag.NormalizedName {
+		if s == "kube-config" {
+			s = "kubeconfig"
+		}
+		return pflag.NormalizedName(s)
+	})
+	f.StringVarP(&o.config, "config", "c", "", "YAML configuration file")
+	f.StringVarP(&o.kubeconfig, "kubeconfig", "k", "",
+		"Kubernetes configuration path (alias --kube-config)")
+	f.StringVarP(&o.kubeContext, "context", "q", "", "Kubernetes configuration context")
+	f.StringVarP(&o.apiServer, "api-server", "s", "", "Kubernetes API server URL override")
+	f.StringVarP(&o.namespace, "namespace", "a", "",
+		"Archive namespaced resources in this namespace")
+	f.StringVarP(&o.filter, "filter", "l", "", "Kubernetes label selector")
+	f.StringVar(&o.Profile, "profile", "quiet", "Selection defaults: quiet or legacy")
+	f.BoolVar(&o.ExcludeHelmReleases, "exclude-helm-releases", false,
+		"Exclude Helm release records stored in core ConfigMaps")
+	f.BoolVar(&o.IncludeSecrets, "include-secrets", false, "Archive core Secret payloads")
+	f.BoolVarP(&o.IgnoreOwned, "exclude-having-owner-ref", "w", true,
+		"Exclude objects with owner references")
+	f.StringSliceVar(&o.OnlyKinds, "only-kind", nil,
+		"Watch only these resources (useful with restricted RBAC)")
+	f.StringSliceVar(&o.IncludeKinds, "include-kind", nil,
+		"Include a resource excluded by the profile")
+	f.StringSliceVarP(&o.ExcludeKinds, "exclude-kind", "x", nil,
+		"Additional resource exclusions. Quiet profile defaults: "+
+			strings.Join(archive.DefaultExclusions(), ", "))
+	f.StringSliceVarP(&o.ExcludeObjects, "exclude-object", "y", nil,
+		"Exclude kind:namespace/name or resource.group:namespace/name")
+	f.StringSliceVarP(&o.ExcludeNamespaces, "exclude-namespaces", "z", nil,
+		"Exclude namespaces matching a regular expression")
+	f.StringVarP(&o.directory, "local-dir", "e", "./kubernetes-backup", "Archive directory")
+	f.StringVarP(&o.remote, "git-url", "g", "", "Git remote URL")
+	f.DurationVarP(&o.timeout, "git-timeout", "t", 5*time.Minute, "Timeout per Git operation")
+	f.DurationVar(&o.interval, "commit-interval", 10*time.Second,
+		"Minimum interval between automatic Git commits")
+	f.BoolVarP(&o.noGit, "no-git", "n", false, "Use the filesystem backend")
+	f.BoolVarP(&o.dump, "dump-only", "m", false, "Archive the current selection once and exit")
+	f.BoolVarP(&o.dryRun, "dry-run", "d", false, "Preview the current selection and exit")
+	f.BoolVar(&o.migrate, "migrate-layout", false,
+		"Move adopted manifest files to the group-qualified layout and exit")
+	f.BoolVar(&o.adopt, "adopt-existing", false, "Adopt matching v0.8 manifest paths")
+	f.BoolVar(&o.acceptScope, "accept-scope-change", false,
+		"Accept a new archive selection for this cluster")
+	f.StringVarP(&o.logLevel, "log-level", "v", "info",
+		"Minimum log level: debug, info, warn or error")
+	f.StringVarP(&o.logOutput, "log-output", "o", "stderr",
+		"Structured log destination: stderr or stdout")
+	f.IntVarP(&o.port, "healthcheck-port", "p", 0,
+		"Serve health probes and metrics on this port (0 disables)")
+	return cmd
 }
 
-func init() {
-	cobra.OnInitialize(loadConfigFile)
-	RootCmd.AddCommand(versionCmd)
-
-	defaultCfg := "/etc/katafygio/" + appName + ".yaml"
-	RootCmd.PersistentFlags().StringVarP(&cfgFile, "config", "c", defaultCfg, "Configuration file")
-
-	RootCmd.PersistentFlags().StringVarP(&apiServer, "api-server", "s", "", "Kubernetes api-server url")
-	bindPFlag("api-server", "api-server")
-
-	RootCmd.PersistentFlags().StringVarP(&context, "context", "q", "", "Kubernetes configuration context")
-	bindPFlag("context", "context")
-
-	RootCmd.PersistentFlags().StringVarP(&namespace, "namespace", "a", "", "Only dump objects from this namespace")
-	bindPFlag("namespace", "namespace")
-
-	RootCmd.PersistentFlags().StringSliceVarP(&exclnamespaces, "exclude-namespaces", "z", nil, "Namespaces to exclude. Eg. 'temp.*' as regexes. This collects all namespaces and then filters them. Don't use it with the namespace flag.")
-	bindPFlag("exclude-namespaces", "exclude-namespaces")
-
-	RootCmd.PersistentFlags().StringVarP(&kubeConf, "kube-config", "k", "", "Kubernetes configuration path")
-	bindPFlag("kube-config", "kube-config")
-
-	RootCmd.PersistentFlags().BoolVarP(&dryRun, "dry-run", "d", false, "Dry-run mode: don't store anything")
-	bindPFlag("dry-run", "dry-run")
-
-	RootCmd.PersistentFlags().BoolVarP(&dumpMode, "dump-only", "m", false, "Dump mode: dump everything once and exit")
-	bindPFlag("dump-only", "dump-only")
-
-	RootCmd.PersistentFlags().StringVarP(&logLevel, "log-level", "v", "info", "Log level")
-	bindPFlag("log-level", "log-level")
-
-	RootCmd.PersistentFlags().StringVarP(&logOutput, "log-output", "o", "stderr", "Log output")
-	bindPFlag("log-output", "log-output")
-
-	RootCmd.PersistentFlags().StringVarP(&logServer, "log-server", "r", "", "Log server (if using syslog)")
-	bindPFlag("log-server", "log-server")
-
-	RootCmd.PersistentFlags().StringVarP(&localDir, "local-dir", "e", "./kubernetes-backup", "Where to dump yaml files")
-	bindPFlag("local-dir", "local-dir")
-
-	RootCmd.PersistentFlags().StringVarP(&gitURL, "git-url", "g", "", "Git repository URL")
-	bindPFlag("git-url", "git-url")
-
-	RootCmd.PersistentFlags().DurationVarP(&gitTimeout, "git-timeout", "t", 300*time.Second, "Git operations timeout")
-	bindPFlag("git-timeout", "git-timeout")
-
-	RootCmd.PersistentFlags().StringSliceVarP(&exclkind, "exclude-kind", "x", nil, "Ressource kind to exclude. Eg. 'deployment'")
-	bindPFlag("exclude-kind", "exclude-kind")
-
-	RootCmd.PersistentFlags().StringSliceVarP(&exclobj, "exclude-object", "y", nil, "Object to exclude. Eg. 'configmap:kube-system/kube-dns'")
-	bindPFlag("exclude-object", "exclude-object")
-
-	RootCmd.PersistentFlags().BoolVarP(&noOwnerRef, "exclude-having-owner-ref", "w", false, "Exclude all objects having an Owner Reference")
-	bindPFlag("exclude-having-owner-ref", "exclude-having-owner-ref")
-
-	RootCmd.PersistentFlags().StringVarP(&selector, "filter", "l", "", "Label selector. Select only objects matching the label")
-	bindPFlag("filter", "filter")
-
-	RootCmd.PersistentFlags().IntVarP(&healthP, "healthcheck-port", "p", 0, "Port for answering healthchecks on /health url")
-	bindPFlag("healthcheck-port", "healthcheck-port")
-
-	RootCmd.PersistentFlags().IntVarP(&resyncInt, "resync-interval", "i", 900, "Full resync interval in seconds (0 to disable)")
-	bindPFlag("resync-interval", "resync-interval")
-
-	RootCmd.PersistentFlags().BoolVarP(&noGit, "no-git", "n", false, "Don't version with git")
-	bindPFlag("no-git", "no-git")
+func (o *options) load(flags *pflag.FlagSet) error {
+	path := o.config
+	if path == "" {
+		path = os.Getenv("KF_CONFIG")
+	}
+	var values map[string]any
+	var paths []string
+	if path != "" {
+		paths = []string{path}
+	} else {
+		paths = []string{"/etc/katafygio/katafygio.yaml"}
+		if home, err := os.UserHomeDir(); err == nil {
+			paths = append(paths, filepath.Join(home, "katafygio.yaml"))
+		}
+		paths = append(paths, "katafygio.yaml")
+	}
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) && path == "" {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err = yaml.UnmarshalStrict(data, &values); err != nil {
+			return fmt.Errorf("invalid configuration %s: %w", p, err)
+		}
+		break
+	}
+	for name := range values {
+		if flags.Lookup(name) == nil || name == "config" {
+			return fmt.Errorf("unknown configuration setting %q", name)
+		}
+	}
+	var loadErr error
+	ownerSet := flags.Changed("exclude-having-owner-ref")
+	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Changed || loadErr != nil {
+			return
+		}
+		key := "KF_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+		raw, fromEnv := os.LookupEnv(key)
+		if f.Name == "kubeconfig" && !fromEnv {
+			raw, fromEnv = os.LookupEnv("KF_KUBE_CONFIG")
+		}
+		value, fromFile := values[f.Name]
+		switch {
+		case fromEnv:
+			if list, isSlice := f.Value.(pflag.SliceValue); isSlice {
+				fields := strings.FieldsFunc(raw, func(r rune) bool {
+					return r == ',' || r == ' '
+				})
+				loadErr = list.Replace(fields)
+			} else {
+				loadErr = f.Value.Set(raw)
+			}
+			if loadErr != nil {
+				loadErr = fmt.Errorf("invalid environment setting %s", key)
+			}
+		case fromFile:
+			if loadErr = setValue(f, value); loadErr != nil {
+				loadErr = fmt.Errorf("invalid setting %s", f.Name)
+			}
+		default:
+			return
+		}
+		ownerSet = ownerSet || f.Name == "exclude-having-owner-ref"
+	})
+	if o.Profile == "legacy" && !ownerSet {
+		o.IgnoreOwned = false
+	}
+	return loadErr
 }
 
-// for whatever the reason, viper don't auto bind values from config file so we have to tell him
-func bindConf(cmd *cobra.Command, args []string) {
-	apiServer = viper.GetString("api-server")
-	context = viper.GetString("context")
-	namespace = viper.GetString("namespace")
-	exclnamespaces = viper.GetStringSlice("exclude-namespaces")
-	kubeConf = viper.GetString("kube-config")
-	dryRun = viper.GetBool("dry-run")
-	dumpMode = viper.GetBool("dump-only")
-	logLevel = viper.GetString("log-level")
-	logOutput = viper.GetString("log-output")
-	logServer = viper.GetString("log-server")
-	selector = viper.GetString("filter")
-	localDir = viper.GetString("local-dir")
-	gitURL = viper.GetString("git-url")
-	gitTimeout = viper.GetDuration("git-timeout")
-	healthP = viper.GetInt("healthcheck-port")
-	resyncInt = viper.GetInt("resync-interval")
-	exclkind = viper.GetStringSlice("exclude-kind")
-	exclobj = viper.GetStringSlice("exclude-object")
-	noGit = viper.GetBool("no-git")
-	noOwnerRef = viper.GetBool("exclude-having-owner-ref")
+func setValue(f *pflag.Flag, value any) error {
+	if s, ok := f.Value.(pflag.SliceValue); ok {
+		var vals []string
+		switch v := value.(type) {
+		case []any:
+			for _, e := range v {
+				val, ok := e.(string)
+				if !ok {
+					return errors.New("expected strings")
+				}
+				vals = append(vals, val)
+			}
+		case string:
+			if v != "" {
+				var err error
+				vals, err = csv.NewReader(strings.NewReader(v)).Read()
+				if err != nil {
+					return err
+				}
+			}
+		default:
+			return errors.New("expected a list")
+		}
+		return s.Replace(vals)
+	}
+	return f.Value.Set(fmt.Sprint(value))
 }

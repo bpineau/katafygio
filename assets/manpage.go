@@ -1,5 +1,6 @@
-// +build ignore
+//go:build manpage
 
+// Command manpage generates the compressed manual shipped with release packages.
 package main
 
 import (
@@ -7,8 +8,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/bpineau/katafygio/cmd"
 	"github.com/spf13/cobra/doc"
+
+	"github.com/bpineau/katafygio/cmd"
 )
 
 func main() {
@@ -25,11 +27,7 @@ func main() {
 
 	zw := gzip.NewWriter(f)
 
-	if err = doc.GenMan(cmd.RootCmd, header, zw); err != nil {
-		log.Fatal(err)
-	}
-
-	if err = zw.Flush(); err != nil {
+	if err = doc.GenMan(cmd.New(), header, zw); err != nil {
 		log.Fatal(err)
 	}
 

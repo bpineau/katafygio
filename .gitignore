@@ -7,5 +7,6 @@
 kubernetes-backup
 dist/*
 profile.cov
+coverage.html
 katafygio.8.gz
-katafygio
+/katafygio
